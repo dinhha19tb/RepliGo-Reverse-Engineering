@@ -2750,6 +2750,31 @@
 
     iput-object v2, p0, Lcom/cerience/reader/app/FilesFragment;->curDir:Ljava/lang/String;
 
+    iget-object v2, p0, Lcom/cerience/reader/app/FilesFragment;->curDir:Ljava/lang/String;
+
+    if-eqz v2, :cond_device_root_migrate_done
+
+    invoke-static {}, Landroid/os/Environment;->getExternalStorageDirectory()Ljava/io/File;
+
+    move-result-object v3
+
+    invoke-virtual {v3}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-virtual {v2, v3}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_device_root_migrate_done
+
+    invoke-static {}, Lcom/cerience/reader/app/Device;->getStorageRoot()Ljava/lang/String;
+
+    move-result-object v2
+
+    iput-object v2, p0, Lcom/cerience/reader/app/FilesFragment;->curDir:Ljava/lang/String;
+
+    :cond_device_root_migrate_done
     .line 267
     :cond_1
     :goto_1
