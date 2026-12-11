@@ -4,7 +4,7 @@
 
 
 .method public static show(Lcom/cerience/reader/app/RenderView;Landroid/view/MotionEvent;)Z
-    .locals 15
+    .locals 14
 
     invoke-virtual {p0}, Lcom/cerience/reader/app/RenderView;->getRenderState()Lcom/cerience/reader/app/RenderState;
     move-result-object v0
@@ -26,16 +26,16 @@
     new-instance v5, Lcom/cerience/reader/render/XYPoint;
     invoke-direct {v5, v3, v4}, Lcom/cerience/reader/render/XYPoint;-><init>(II)V
     invoke-virtual {v1, v5}, Lcom/cerience/reader/render/RenderContext;->getPageFromPoint(Lcom/cerience/reader/render/XYPoint;)I
-    move-result v14
-    if-lez v14, :no
+    move-result v13
+    if-lez v13, :no
 
-    invoke-virtual {p0, v14, p1}, Lcom/cerience/reader/app/RenderView;->getPagePoint(ILandroid/view/MotionEvent;)Landroid/graphics/Point;
+    invoke-virtual {p0, v13, p1}, Lcom/cerience/reader/app/RenderView;->getPagePoint(ILandroid/view/MotionEvent;)Landroid/graphics/Point;
     move-result-object v5
     if-eqz v5, :no
     iget v3, v5, Landroid/graphics/Point;->x:I
     iget v4, v5, Landroid/graphics/Point;->y:I
 
-    invoke-virtual {v2, v14}, Lcom/cerience/reader/pdf/CpdfRender;->getReflowBlocks(I)Ljava/util/Vector;
+    invoke-virtual {v2, v13}, Lcom/cerience/reader/pdf/CpdfRender;->getReflowBlocks(I)Ljava/util/Vector;
     move-result-object v6
     if-eqz v6, :no
     invoke-virtual {v6}, Ljava/util/Vector;->size()I
@@ -55,7 +55,7 @@
     iget v10, v8, Lcom/cerience/reader/blocker/ReflowBlockObj;->type:I
     invoke-static {v8}, Lcom/cerience/reader/app/BlockZoomDialog;->blockRect(Lcom/cerience/reader/blocker/ReflowBlockObj;)Lcom/cerience/reader/render/XYRect;
     move-result-object v11
-    invoke-virtual {p0, v14, v11}, Lcom/cerience/reader/app/RenderView;->getScreenRect(ILcom/cerience/reader/render/XYRect;)Landroid/graphics/Rect;
+    invoke-virtual {p0, v13, v11}, Lcom/cerience/reader/app/RenderView;->getScreenRect(ILcom/cerience/reader/render/XYRect;)Landroid/graphics/Rect;
     move-result-object v11
     if-eqz v11, :no
 
@@ -172,7 +172,7 @@
 
 
 .method private static showViewer(Landroid/content/Context;Landroid/graphics/Bitmap;I)V
-    .locals 15
+    .locals 13
     new-instance v0, Ljava/io/ByteArrayOutputStream;
     invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V
     sget-object v1, Landroid/graphics/Bitmap$CompressFormat;->PNG:Landroid/graphics/Bitmap$CompressFormat;
