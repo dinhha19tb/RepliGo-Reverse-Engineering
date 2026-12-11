@@ -172,7 +172,7 @@
 
 
 .method private static showViewer(Landroid/content/Context;Landroid/graphics/Bitmap;I)V
-    .locals 13
+    .locals 17
     new-instance v0, Ljava/io/ByteArrayOutputStream;
     invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V
     sget-object v1, Landroid/graphics/Bitmap$CompressFormat;->PNG:Landroid/graphics/Bitmap$CompressFormat;
@@ -189,12 +189,12 @@
     move-result-object v3
     if-eqz v3, :done
 
-    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;overflow:auto}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:auto;object-fit:contain}</style></head><body><img src=\"data:image/png;base64,"
+    const-string v4, "<!doctype html><html><head><meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\\"><style>html,body{margin:0;width:100%;height:100%;background:#111;overflow:auto}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:auto;object-fit:contain}</style></head><body><img src=\\"data:image/png;base64,"
     new-instance v5, Ljava/lang/StringBuilder;
     invoke-direct {v5, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
     invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
-    const-string v4, "\" /></body></html>"
+    const-string v4, "\\" /></body></html>"
     invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
     invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -227,17 +227,70 @@
     const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCancelable(Z)V
     invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCanceledOnTouchOutside(Z)V
+
+    new-instance v9, Landroid/widget/LinearLayout;
+    invoke-direct {v9, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
+    const/4 v4, 0x1
+    invoke-virtual {v9, v4}, Landroid/widget/LinearLayout;->setOrientation(I)V
+
+    new-instance v10, Landroid/widget/LinearLayout;
+    invoke-direct {v10, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
+    const/4 v4, 0x0
+    invoke-virtual {v10, v4}, Landroid/widget/LinearLayout;->setOrientation(I)V
+    const v4, -0xddddde
+    invoke-virtual {v10, v4}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
+
+    new-instance v11, Landroid/widget/TextView;
+    invoke-direct {v11, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
     const/4 v4, 0x3
     if-ne p2, v4, :image_title
-    const-string v9, "Table viewer - pinch to zoom"
-    goto :set_title
-
+    const-string v4, "Table viewer"
+    goto :set_label
 :image_title
-    const-string v9, "Image viewer - pinch to zoom"
+    const-string v4, "Image viewer"
+:set_label
+    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+    const/high16 v4, 0x41800000
+    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setTextSize(F)V
+    const v4, -0x1
+    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setTextColor(I)V
+    const/16 v4, 0x10
+    invoke-virtual {v11, v4, v4, v4, v4}, Landroid/widget/TextView;->setPadding(IIII)V
+    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
+    const/4 v4, 0x0
+    const/4 v5, -0x2
+    const/high16 v6, 0x3f800000
+    invoke-direct {v12, v4, v5, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
+    invoke-virtual {v10, v11, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-:set_title
-    invoke-virtual {v8, v9}, Landroid/app/Dialog;->setTitle(Ljava/lang/CharSequence;)V
-    invoke-virtual {v8, v7}, Landroid/app/Dialog;->setContentView(Landroid/view/View;)V
+    new-instance v13, Landroid/widget/Button;
+    invoke-direct {v13, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
+    const-string v4, "X"
+    invoke-virtual {v13, v4}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
+    const/high16 v4, 0x41a00000
+    invoke-virtual {v13, v4}, Landroid/widget/Button;->setTextSize(F)V
+    new-instance v14, Lcom/cerience/reader/app/BlockZoomDialog$1;
+    invoke-direct {v14, v8}, Lcom/cerience/reader/app/BlockZoomDialog$1;-><init>(Landroid/app/Dialog;)V
+    invoke-virtual {v13, v14}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
+    const/4 v4, -0x2
+    invoke-direct {v12, v4, v4}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
+    invoke-virtual {v10, v13, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
+    const/4 v4, -0x1
+    const/4 v5, -0x2
+    invoke-direct {v12, v4, v5}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
+    invoke-virtual {v9, v10, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
+    const/4 v4, -0x1
+    const/4 v5, 0x0
+    const/high16 v6, 0x3f800000
+    invoke-direct {v12, v4, v5, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
+    invoke-virtual {v9, v7, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    invoke-virtual {v8, v9}, Landroid/app/Dialog;->setContentView(Landroid/view/View;)V
     invoke-virtual {v8}, Landroid/app/Dialog;->show()V
     invoke-virtual {v8}, Landroid/app/Dialog;->getWindow()Landroid/view/Window;
     move-result-object v9
