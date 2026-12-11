@@ -3927,7 +3927,7 @@
     move-result v2
     and-int/lit8 v2, v2, 0x3
     if-nez v2, :sd_tree_have_flags
-    const/4 v2, 0x3
+    const/4 v2, 0x1
     :sd_tree_have_flags
     invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
     move-result-object v3
