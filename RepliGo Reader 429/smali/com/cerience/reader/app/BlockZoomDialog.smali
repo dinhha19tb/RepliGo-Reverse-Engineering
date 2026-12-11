@@ -216,10 +216,11 @@
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setLoadWithOverviewMode(Z)V
 
     const/4 v8, 0x0
-    const-string v9, "text/html"
-    const-string v10, "UTF-8"
-    move-object v11, v6
-    invoke-virtual {v7, v8, v11, v9, v10}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+    move-object v9, v6
+    const-string v10, "text/html"
+    const-string v11, "UTF-8"
+    const/4 v12, 0x0
+    invoke-virtual/range {v7 .. v12}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
     new-instance v8, Landroid/app/Dialog;
     invoke-direct {v8, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
