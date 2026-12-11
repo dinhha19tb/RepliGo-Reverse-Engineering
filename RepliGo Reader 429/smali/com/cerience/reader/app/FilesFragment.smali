@@ -3889,7 +3889,7 @@
 .end method
 
 .method private launchSdPdfPicker(Landroid/net/Uri;)V
-    .locals 3
+    .locals 4
     new-instance v0, Landroid/content/Intent;
     const-string v1, "android.intent.action.OPEN_DOCUMENT"
     invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
@@ -3900,8 +3900,12 @@
     const/16 v1, 0x41
     invoke-virtual {v0, v1}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
     if-eqz p1, :sd_launch_picker
+    invoke-static {p1}, Landroid/provider/DocumentsContract;->getTreeDocumentId(Landroid/net/Uri;)Ljava/lang/String;
+    move-result-object v2
+    invoke-static {p1, v2}, Landroid/provider/DocumentsContract;->buildDocumentUriUsingTree(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;
+    move-result-object v2
     const-string v1, "android.provider.extra.INITIAL_URI"
-    invoke-virtual {v0, v1, p1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
+    invoke-virtual {v0, v1, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
     :sd_launch_picker
     const/16 v1, 0x5d1
     invoke-virtual {p0, v0, v1}, Lcom/cerience/reader/app/FilesFragment;->startActivityForResult(Landroid/content/Intent;I)V
