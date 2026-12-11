@@ -172,14 +172,16 @@
 
 
 .method private static showViewer(Landroid/content/Context;Landroid/graphics/Bitmap;I)V
-    .locals 17
+    .locals 15
+    move-object/from16 v14, p1
+    move/from16 v13, p2
     new-instance v0, Ljava/io/ByteArrayOutputStream;
     invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V
     sget-object v1, Landroid/graphics/Bitmap$CompressFormat;->PNG:Landroid/graphics/Bitmap$CompressFormat;
     const/16 v2, 0x64
-    invoke-virtual {p1, v1, v2, v0}, Landroid/graphics/Bitmap;->compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z
+    invoke-virtual {v14, v1, v2, v0}, Landroid/graphics/Bitmap;->compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z
     move-result v2
-    invoke-virtual {p1}, Landroid/graphics/Bitmap;->recycle()V
+    invoke-virtual {v14}, Landroid/graphics/Bitmap;->recycle()V
     if-eqz v2, :done
 
     invoke-virtual {v0}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B
@@ -243,7 +245,7 @@
     new-instance v11, Landroid/widget/TextView;
     invoke-direct {v11, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
     const/4 v4, 0x3
-    if-ne p2, v4, :image_title
+    if-ne v13, v4, :image_title
     const-string v4, "Table viewer"
     goto :set_label
 :image_title
@@ -263,19 +265,19 @@
     invoke-direct {v12, v4, v5, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
     invoke-virtual {v10, v11, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    new-instance v13, Landroid/widget/Button;
-    invoke-direct {v13, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
+    new-instance v11, Landroid/widget/Button;
+    invoke-direct {v11, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
     const-string v4, "X"
-    invoke-virtual {v13, v4}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
+    invoke-virtual {v11, v4}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
     const/high16 v4, 0x41a00000
-    invoke-virtual {v13, v4}, Landroid/widget/Button;->setTextSize(F)V
-    new-instance v14, Lcom/cerience/reader/app/BlockZoomDialog$1;
-    invoke-direct {v14, v8}, Lcom/cerience/reader/app/BlockZoomDialog$1;-><init>(Landroid/app/Dialog;)V
-    invoke-virtual {v13, v14}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+    invoke-virtual {v11, v4}, Landroid/widget/Button;->setTextSize(F)V
+    new-instance v12, Lcom/cerience/reader/app/BlockZoomDialog$1;
+    invoke-direct {v12, v8}, Lcom/cerience/reader/app/BlockZoomDialog$1;-><init>(Landroid/app/Dialog;)V
+    invoke-virtual {v11, v12}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
     new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
     const/4 v4, -0x2
     invoke-direct {v12, v4, v4}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-    invoke-virtual {v10, v13, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+    invoke-virtual {v10, v11, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
     new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
     const/4 v4, -0x1
