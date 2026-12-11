@@ -227,6 +227,8 @@
     new-instance v8, Landroid/app/Dialog;
     invoke-direct {v8, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
     const/4 v4, 0x1
+    invoke-virtual {v8, v4}, Landroid/app/Dialog;->requestWindowFeature(I)Z
+    const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCancelable(Z)V
     invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCanceledOnTouchOutside(Z)V
 
