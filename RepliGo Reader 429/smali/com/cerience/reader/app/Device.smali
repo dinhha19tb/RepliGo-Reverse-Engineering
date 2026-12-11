@@ -543,51 +543,28 @@
 .end method
 
 .method public static getStorageRoot()Ljava/lang/String;
-    .locals 2
+    .locals 1
 
     .prologue
     .line 139
     sget-object v0, Lcom/cerience/reader/app/Device;->storageRoot:Ljava/lang/String;
 
-    if-nez v0, :cond_1
+    if-nez v0, :cond_0
 
-    .line 141
-    new-instance v0, Ljava/io/File;
-
-    const-string v1, "/storage"
-
-    invoke-direct {v0, v1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v0}, Ljava/io/File;->isDirectory()Z
-
-    move-result v1
-
-    if-eqz v1, :cond_0
-
-    invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
-
-    move-result-object v0
-
-    sput-object v0, Lcom/cerience/reader/app/Device;->storageRoot:Ljava/lang/String;
-
-    goto :goto_0
-
-    :cond_0
+    .line 140
     invoke-static {}, Landroid/os/Environment;->getExternalStorageDirectory()Ljava/io/File;
 
     move-result-object v0
 
+    .line 141
     invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
 
     move-result-object v0
 
     sput-object v0, Lcom/cerience/reader/app/Device;->storageRoot:Ljava/lang/String;
 
-    :goto_0
-    nop
-
     .line 143
-    :cond_1
+    :cond_0
     sget-object v0, Lcom/cerience/reader/app/Device;->storageRoot:Ljava/lang/String;
 
     return-object v0
