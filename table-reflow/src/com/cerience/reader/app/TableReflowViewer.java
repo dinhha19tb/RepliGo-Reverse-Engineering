@@ -50,7 +50,11 @@ public final class TableReflowViewer {
       Vector blocks = (Vector)call(pdf, "getReflowBlocks", new Class<?>[]{int.class}, page);
       if (blocks == null || blocks.isEmpty()) return fallback(view, event);
 
-      Integer marker = findMarker(blocks, px, py);
+      // The invisible marker stores original PDF-page coordinates. Test
+      // those first so the viewer does not depend on the page-to-reflow
+      // transform being invertible for synthetic stacked table cells.
+      Integer marker = findMarkerBySource(blocks, pageX, pageY);
+      if (marker == null) marker = findMarker(blocks, px, py);
       if (marker == null) return fallback(view, event);
 
       int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
@@ -110,6 +114,25 @@ public final class TableReflowViewer {
     } catch (Throwable ignored) {
       return fallback(view, event);
     }
+  }
+
+  private static Integer findMarkerBySource(Vector blocks,int x,int y) throws Exception {
+    for(int i=blocks.size()-1;i>=0;i--) {
+      Object block=blocks.elementAt(i);
+      Vector objs=(Vector)field(block,"objs");
+      if(objs==null) continue;
+      for(int j=0;j<objs.size();j++) {
+        Object obj=objs.elementAt(j);
+        if(!isPathColl(obj)) continue;
+        int area=number(field(obj,"area"));
+        if(area>=0) continue;
+        int left=number(field(obj,"xBegin")), right=number(field(obj,"xEnd"));
+        int top=number(field(obj,"yBegin")), bottom=number(field(obj,"yEnd"));
+        if(x>=left && x<=right && y>=top && y<=bottom)
+          return Integer.valueOf(area);
+      }
+    }
+    return null;
   }
 
   private static Integer findMarker(Vector blocks, int x, int y) throws Exception {
