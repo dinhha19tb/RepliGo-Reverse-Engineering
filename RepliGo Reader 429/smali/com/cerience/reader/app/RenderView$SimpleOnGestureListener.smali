@@ -1642,13 +1642,11 @@
 .end method
 
 .method public onLongPress(Landroid/view/MotionEvent;)V
-    .locals 1
+    .locals 0
     .param p1, "e"    # Landroid/view/MotionEvent;
 
-    .prologue
-    iget-object v0, p0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
-    invoke-static {v0, p1}, Lcom/cerience/reader/app/TableReflowViewer;->show(Ljava/lang/Object;Ljava/lang/Object;)Z
-    move-result v0
+    # RenderView$2 is the sole delayed long-press dispatcher.
+    # Avoid a second TableReflowViewer invocation for the same gesture.
     return-void
 .end method
 

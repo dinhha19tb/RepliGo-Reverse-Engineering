@@ -163,9 +163,18 @@ public final class TableReflowViewer {
         bottom = Math.max(bottom, y2);
       }
 
-      if (marker < 0 && left < right && top < bottom
-          && x >= left && x < right && y >= top && y < bottom) {
-        return Integer.valueOf(marker);
+      if (marker < 0) {
+        // Prefer the visible frame hit area (including blank cell padding).
+        // Some RepliGo builds normalize or omit graphic bounds while keeping
+        // text-derived block bounds; accept those as a fallback so a press
+        // on a cell's text still opens the source table.
+        boolean inFrame = left < right && top < bottom
+            && x >= left && x < right && y >= top && y < bottom;
+        boolean inText = x >= number(field(block, "xBegin"))
+            && x < number(field(block, "xEnd"))
+            && y >= number(field(block, "yBegin"))
+            && y < number(field(block, "yEnd"));
+        if (inFrame || inText) return Integer.valueOf(marker);
       }
     }
     return null;
