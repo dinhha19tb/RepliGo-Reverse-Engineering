@@ -26,14 +26,10 @@ public final class TableReflowViewer {
       if (SHOWN_EVENTS.containsKey(event)) return true;
       SHOWN_EVENTS.put(event, Boolean.TRUE);
     }
+    boolean tableHit = false;
     try {
       Object state = call(view, "getRenderState", new Class<?>[0]);
       if (state == null) return fallback(view, event);
-
-      // Do not gate table hit-testing on RenderState.readMode.  That flag is
-      // also used by the normal selection pipeline and is not a reliable
-      // indicator that a page currently has generated Reflow blocks.  The
-      // marker lookup below is the authoritative table-Reflow check.
       Object rc = field(state, "rc");
       Object pdf = field(state, "pdfRender");
       if (rc == null || pdf == null) return fallback(view, event);
@@ -47,10 +43,7 @@ public final class TableReflowViewer {
       int page = ((Number)call(rc, "getPageFromPoint", new Class<?>[]{xyPoint}, screenPoint)).intValue();
       if (page <= 0) return fallback(view, event);
 
-      // RenderView.getPagePoint() uses the current page matrix. In Reflow
-      // mode that matrix is already the Reflow layout transform, so the
-      // returned point matches ReflowBlockObj bounds. Do not apply
-      // CpdfRender.getReflowPoint() a second time.
+      // getPagePoint() is already in the active Reflow coordinate system.
       Object pagePoint = call(view, "getPagePoint",
           new Class<?>[]{int.class, float.class, float.class}, page, sx, sy);
       if (pagePoint == null) return fallback(view, event);
@@ -60,62 +53,47 @@ public final class TableReflowViewer {
       Vector blocks = (Vector)call(pdf, "getReflowBlocks", new Class<?>[]{int.class}, page);
       if (blocks == null || blocks.isEmpty()) return fallback(view, event);
 
-      // The containing block is hit-tested in Reflow coordinates. Its marker
-      // PathColl separately retains the original PDF rectangle for cropping.
-      Integer marker = findMarker(blocks, reflowX, reflowY);
-      if (marker == null) return fallback(view, event);
+      // Each synthetic text cell carries the shared negative source-table marker.
+      // Resolve that marker to the original type-3 table block immediately above
+      // the synthetic cells, rather than mapping source-PDF coordinates onto the
+      // already reflowed bitmap (which can crop just one generated cell).
+      int[] hit = findMarker(blocks, reflowX, reflowY);
+      if (hit == null) return fallback(view, event);
+      tableHit = true;
 
-      int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
-      int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
-      for (int i = 0; i < blocks.size(); i++) {
-        Object block = blocks.elementAt(i);
-        Vector objs = (Vector)field(block, "objs");
-        if (objs == null) continue;
-        for (int j = 0; j < objs.size(); j++) {
-          Object obj = objs.elementAt(j);
-          if (!isPathColl(obj) || number(field(obj, "area")) != marker.intValue()) continue;
-          left = Math.min(left, number(field(obj, "xBegin")));
-          top = Math.min(top, number(field(obj, "yBegin")));
-          right = Math.max(right, number(field(obj, "xEnd")));
-          bottom = Math.max(bottom, number(field(obj, "yEnd")));
-        }
+      Object originalTable = findOriginalTableBlock(blocks, hit[1]);
+      if (originalTable == null) {
+        synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
+        return false; // Never fall through to the single-cell graphic-frame viewer.
       }
-      if (left >= right || top >= bottom) return fallback(view, event);
 
-      Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
-      // getPageBitmap() only returns a cached preview or the renderer's
-      // currently reused page bitmap. It is commonly null while Reflow is
-      // active, although RenderContext still owns the bitmap being displayed.
-      // Reuse that bitmap rather than abandoning a valid table hit.
-      if (pageBitmap == null) pageBitmap = field(rc, "bm");
-      if (pageBitmap == null) return fallback(view, event);
+      Object rect = blockRect(originalTable, cl);
+      Object screenRect = call(view, "getScreenRect",
+          new Class<?>[]{int.class, Class.forName("com.cerience.reader.render.XYRect", true, cl)},
+          page, rect);
+      if (screenRect == null) return false;
 
-      // Convert all four source-page corners through the PDF's page CTM.
-      Object p1 = userToDevice(pdf, left, top, page);
-      Object p2 = userToDevice(pdf, right, top, page);
-      Object p3 = userToDevice(pdf, left, bottom, page);
-      Object p4 = userToDevice(pdf, right, bottom, page);
-      int l = Math.min(Math.min(number(field(p1,"x")), number(field(p2,"x"))),
-                       Math.min(number(field(p3,"x")), number(field(p4,"x"))));
-      int t = Math.min(Math.min(number(field(p1,"y")), number(field(p2,"y"))),
-                       Math.min(number(field(p3,"y")), number(field(p4,"y"))));
-      int r = Math.max(Math.max(number(field(p1,"x")), number(field(p2,"x"))),
-                       Math.max(number(field(p3,"x")), number(field(p4,"x"))));
-      int b = Math.max(Math.max(number(field(p1,"y")), number(field(p2,"y"))),
-                       Math.max(number(field(p3,"y")), number(field(p4,"y"))));
+      Object pageBitmap = field(rc, "bm");
+      if (pageBitmap == null)
+        pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
+      if (pageBitmap == null) return false;
 
-      int bw = ((Number)call(pageBitmap,"getWidth",new Class<?>[0])).intValue();
-      int bh = ((Number)call(pageBitmap,"getHeight",new Class<?>[0])).intValue();
-      l = Math.max(0, Math.min(bw, l));
-      t = Math.max(0, Math.min(bh, t));
-      r = Math.max(0, Math.min(bw, r));
-      b = Math.max(0, Math.min(bh, b));
-      if (r <= l || b <= t) return fallback(view, event);
+      int left = number(field(screenRect, "left"));
+      int top = number(field(screenRect, "top"));
+      int right = number(field(screenRect, "right"));
+      int bottom = number(field(screenRect, "bottom"));
+      int bw = ((Number)call(pageBitmap, "getWidth", new Class<?>[0])).intValue();
+      int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
+      left = Math.max(0, Math.min(bw, left));
+      top = Math.max(0, Math.min(bh, top));
+      right = Math.max(0, Math.min(bw, right));
+      bottom = Math.max(0, Math.min(bh, bottom));
+      if (right <= left || bottom <= top) return false;
 
       Class<?> bitmap = Class.forName("android.graphics.Bitmap", true, cl);
       Object crop = bitmap.getMethod("createBitmap", bitmap, int.class, int.class, int.class, int.class)
-          .invoke(null, pageBitmap, l, t, r-l, b-t);
-      if (crop == null) return fallback(view, event);
+          .invoke(null, pageBitmap, left, top, right-left, bottom-top);
+      if (crop == null) return false;
 
       Object context = call(view, "getContext", new Class<?>[0]);
       Class<?> dialog = Class.forName("com.cerience.reader.app.BlockZoomDialog", true, cl);
@@ -127,7 +105,9 @@ public final class TableReflowViewer {
     } catch (Throwable failure) {
       synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
       logFailure("Table Reflow viewer failed", failure);
-      return fallback(view, event);
+      // If this was a table-cell hit, do not invoke the generic block zoom:
+      // that path selects the adjacent synthetic frame and shows one cell.
+      return tableHit ? false : fallback(view, event);
     }
   }
 
@@ -149,58 +129,77 @@ public final class TableReflowViewer {
    * coordinates). The negative marker identifies the source table; the
    * positive-area paths define the clickable cell rectangle.
    */
-  private static Integer findMarker(Vector blocks, int x, int y) throws Exception {
+  /**
+   * Returns {negative source marker, index of the synthetic text cell}.
+   * The visible cell frame is a sibling type-3 block, so include that sibling
+   * in hit-testing as well as the text block's glyph bounds.
+   */
+  private static int[] findMarker(Vector blocks, int x, int y) throws Exception {
     for (int i = blocks.size()-1; i >= 0; i--) {
       Object block = blocks.elementAt(i);
       Vector objs = (Vector)field(block, "objs");
       if (objs == null || objs.isEmpty()) continue;
-
       int marker = 0;
-      int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
-      int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
       for (int j = 0; j < objs.size(); j++) {
         Object obj = objs.elementAt(j);
-        if (!isPathColl(obj)) continue;
-
-        int area = number(field(obj, "area"));
-        if (area < 0) {
-          marker = area;
-          continue;
+        if (isPathColl(obj)) {
+          int area = number(field(obj, "area"));
+          if (area < 0) marker = area;
         }
-
-        // Frame PathColls use Reflow coordinates. The negative marker stays
-        // in original PDF coordinates and must never participate in hit-test.
-        int x1 = number(field(obj, "xBegin"));
-        int y1 = number(field(obj, "yBegin"));
-        int x2 = number(field(obj, "xEnd"));
-        int y2 = number(field(obj, "yEnd"));
-        if (x2 <= x1 || y2 <= y1) continue;
-        left = Math.min(left, x1);
-        top = Math.min(top, y1);
-        right = Math.max(right, x2);
-        bottom = Math.max(bottom, y2);
       }
+      if (marker >= 0) continue;
 
-      if (marker < 0) {
-        // Prefer the visible frame hit area (including blank cell padding).
-        // Some RepliGo builds normalize or omit graphic bounds while keeping
-        // text-derived block bounds; accept those as a fallback so a press
-        // on a cell's text still opens the source table.
-        boolean inFrame = left < right && top < bottom
-            && x >= left && x < right && y >= top && y < bottom;
-        boolean inText = x >= number(field(block, "xBegin"))
-            && x < number(field(block, "xEnd"))
-            && y >= number(field(block, "yBegin"))
-            && y < number(field(block, "yEnd"));
-        if (inFrame || inText) return Integer.valueOf(marker);
+      boolean inText = x >= number(field(block, "xBegin"))
+          && x < number(field(block, "xEnd"))
+          && y >= number(field(block, "yBegin"))
+          && y < number(field(block, "yEnd"));
+      boolean inFrame = false;
+      if (i + 1 < blocks.size()) {
+        Object sibling = blocks.elementAt(i + 1);
+        if (number(field(sibling, "type")) == 3) {
+          int l = number(field(sibling, "xBegin"));
+          int t = number(field(sibling, "yBegin"));
+          int r = number(field(sibling, "xEnd"));
+          int b = number(field(sibling, "yEnd"));
+          inFrame = r > l && b > t && x >= l && x < r && y >= t && y < b;
+        }
       }
+      if (inText || inFrame) return new int[]{marker, i};
     }
     return null;
   }
 
-  private static Object userToDevice(Object pdf,int x,int y,int page) throws Exception {
-    return call(pdf,"cvtUserToDev",new Class<?>[]{float.class,float.class,int.class},
-        (float)x,(float)y,page);
+  /**
+   * prepare() preserves the source type-3 table before appending its generated
+   * text cells. makeReflowBlocks() preserves that order in getReflowBlocks(),
+   * so the nearest preceding type-3 block before the first marked cell is the
+   * original table displayed above the Reflow table.
+   */
+  private static Object findOriginalTableBlock(Vector blocks, int markedCellIndex) throws Exception {
+    for (int i = markedCellIndex - 1; i >= 0; i--) {
+      Object candidate = blocks.elementAt(i);
+      if (number(field(candidate, "type")) != 3) continue;
+      int left = number(field(candidate, "xBegin"));
+      int top = number(field(candidate, "yBegin"));
+      int right = number(field(candidate, "xEnd"));
+      int bottom = number(field(candidate, "yEnd"));
+      if (right > left && bottom > top) return candidate;
+    }
+    return null;
+  }
+
+  private static Object blockRect(Object block, ClassLoader cl) throws Exception {
+    Class<?> rectClass = Class.forName("com.cerience.reader.render.XYRect", true, cl);
+    Object rect = rectClass.getConstructor().newInstance();
+    int left = number(field(block, "xBegin"));
+    int top = number(field(block, "yBegin"));
+    int right = number(field(block, "xEnd"));
+    int bottom = number(field(block, "yEnd"));
+    field(rect, "x").setInt(rect, left);
+    field(rect, "y").setInt(rect, top);
+    field(rect, "width").setInt(rect, right-left);
+    field(rect, "height").setInt(rect, bottom-top);
+    return rect;
   }
 
   private static boolean fallback(Object view,Object event) {
