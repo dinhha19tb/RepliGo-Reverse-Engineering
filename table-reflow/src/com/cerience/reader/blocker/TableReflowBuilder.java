@@ -226,7 +226,8 @@ public final class TableReflowBuilder {
       addPath.invoke(reflowBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
       if(source[4]==1)
         addPath.invoke(reflowBlock,makePathColl(left,top,right,top+2,layer,color,cl));
-      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(bottom));
+      // Keep the join coordinate in output space; the next cell converts it once.
+      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(frame[3]));
       if(source[5]==1) {
         tableBottoms.remove(Integer.valueOf(marker));
         if(tableBottoms.isEmpty()) TABLE_BOTTOMS.remove(owner);
