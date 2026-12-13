@@ -235,9 +235,17 @@ public final class TableReflowBuilder {
   }
 
   static int[] computeFrameBounds(int reflowTop,int reflowBottom,int margin,int pageWidth) {
-    int left=Math.max(0,margin);
-    int right=Math.max(left+1,pageWidth-margin);
-    int top=reflowTop-3;
+    // Keep all four edges inside the actual Reflow viewport. Invalid or
+    // oversized margins previously allowed the right edge to collapse onto
+    // (or extend beyond) the left edge on narrow layouts.
+    int width=Math.max(2,pageWidth);
+    int safeMargin=Math.max(0,Math.min(margin,(width-2)/2));
+    int left=safeMargin;
+    int right=width-safeMargin;
+
+    // These Y values are Reflow output coordinates, not source-PDF bounds.
+    // Clamp the top edge to the output page and guarantee a drawable height.
+    int top=Math.max(0,reflowTop-3);
     int bottom=Math.max(reflowBottom,top+1)+3;
     return new int[]{left,top,right,bottom};
   }
