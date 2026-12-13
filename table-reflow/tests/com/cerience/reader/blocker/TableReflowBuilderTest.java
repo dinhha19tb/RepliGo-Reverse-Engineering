@@ -41,7 +41,13 @@ public final class TableReflowBuilderTest {
       java.util.Map bounds=(java.util.Map)boundsField.get(null);
       int[] markerBounds=(int[])bounds.get(out.elementAt(1));
       check(markerBounds!=null && markerBounds.length>=7,"table marker metadata missing");
+      check(markerBounds[4]==1,"first reflow cell must start the outer rectangle at its top edge");
+      check(markerBounds[5]==0,"first reflow cell must leave the outer rectangle open at the bottom");
       check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
+      int[] lastCellBounds=(int[])bounds.get(out.elementAt(expected.length));
+      check(lastCellBounds!=null && lastCellBounds[5]==1,
+          "last reflow cell must close the outer rectangle at its bottom edge");
+      check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
     } catch (Exception e) { throw new AssertionError("could not inspect source marker metadata",e); }
   }
   private static void testFallback(){
