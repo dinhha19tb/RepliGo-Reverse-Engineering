@@ -17,8 +17,13 @@ public final class TableReflowBuilderTest {
     Vector out=TableReflowBuilder.prepare(owner);
     String[] expected={"STT","Dấu hiệu","Tiêu chuẩn","1","khí phế thũng","giảm thông khí"};
     check(out.size()==expected.length,"wrong cell count "+out.size());
+    int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<expected.length;i++){
       BlockObj cell=(BlockObj)out.elementAt(i); check(cell.type==1,"cell is not text block");
+      check(cell.xBegin==100 && cell.xEnd==400,"cell "+i+" was not expanded to the single table column");
+      check(cell.yBegin>=previousTop,"cell "+i+" is not stacked vertically in reading order");
+      check(cell.yEnd>cell.yBegin,"cell "+i+" has invalid vertical bounds");
+      previousTop=cell.yEnd;
       TextLineObj ln=(TextLineObj)cell.objs.elementAt(0);
       check(expected[i].equals(read(ln)),"cell "+i+" order/text mismatch: "+read(ln));
     }
