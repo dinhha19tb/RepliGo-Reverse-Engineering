@@ -9,11 +9,12 @@
     invoke-virtual {p0}, Lcom/cerience/reader/app/RenderView;->getRenderState()Lcom/cerience/reader/app/RenderState;
     move-result-object v0
     if-eqz v0, :no
-    iget-boolean v1, v0, Lcom/cerience/reader/app/RenderState;->readMode:Z
-    if-eqz v1, :no
-
+    # RenderContext.readMode is the authoritative state used by the
+    # Reflow renderer. RenderState.readMode can be stale during mode changes.
     iget-object v1, v0, Lcom/cerience/reader/app/RenderState;->rc:Lcom/cerience/reader/render/RenderContext;
     if-eqz v1, :no
+    iget-boolean v3, v1, Lcom/cerience/reader/render/RenderContext;->readMode:Z
+    if-eqz v3, :no
     iget-object v2, v0, Lcom/cerience/reader/app/RenderState;->pdfRender:Lcom/cerience/reader/pdf/CpdfRender;
     if-eqz v2, :no
 
