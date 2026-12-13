@@ -3,7 +3,7 @@ import java.util.Vector;
 
 public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
-    testCellsAndVietnamese(); testFallback();
+    testCellsAndVietnamese(); testFallback(); testSelectionCoordinates();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -65,6 +65,29 @@ public final class TableReflowBuilderTest {
     Vector out=TableReflowBuilder.prepare(owner);
     check(out.size()==1 && out.elementAt(0)==table,"invalid grid did not fall back");
   }
+  private static void testSelectionCoordinates() throws Exception {
+    CharObj original=new CharObj('A');
+    CharObj clone=new CharObj('A');
+    clone.reflowXBegin=31; clone.reflowXEnd=42;
+    clone.reflowYBegin=53; clone.reflowYEnd=67;
+    java.lang.reflect.Field mapField=TableReflowBuilder.class.getDeclaredField("SOURCE_CHARS");
+    mapField.setAccessible(true);
+    java.util.Map map=(java.util.Map)mapField.get(null);
+    map.put(clone,original);
+    BlockObj cell=new BlockObj(0,0,100,100,0,-1,1,0,0);
+    TextLineObj ln=line(60,new String[]{"A"});
+    WordObj word=ln.firstWord;
+    word.firstChar=clone; word.lastChar=clone;
+    cell.AddObj(ln);
+    TableReflowBuilder.syncReflowSelection(cell);
+    check(original.reflowXBegin==31 && original.reflowXEnd==42,
+        "Reflow X hitbox was not copied to the original character");
+    check(original.reflowYBegin==53 && original.reflowYEnd==67,
+        "Reflow Y hitbox was not copied to the original character");
+    check(original.xBegin==0 && original.yBegin==0,
+        "source PDF coordinates must remain unchanged");
+    map.remove(clone);
+  }
   private static TextLineObj line(int baseline,String[] values){
     TextLineObj l=new TextLineObj(100,baseline-8,400,baseline+2,baseline,0,12,0,0);
     for(int c=0;c<values.length;c++) l.AddWord(word(110+c*100,baseline,values[c]));
@@ -102,5 +125,7 @@ final class WordObj {
   WordObj(int a,int b,int c,int d,int e,int f){xBegin=a;yBegin=b;xEnd=c;yEnd=d;baseline=e;fontSize=f;}
 }
 final class CharObj {
-  char unicodeValue; CharObj nextChar,prevChar; CharObj(char c){unicodeValue=c;}
+  char unicodeValue; CharObj nextChar,prevChar;
+  int xBegin,yBegin,xEnd,yEnd,reflowXBegin,reflowXEnd,reflowYBegin,reflowYEnd;
+  CharObj(char c){unicodeValue=c;}
 }

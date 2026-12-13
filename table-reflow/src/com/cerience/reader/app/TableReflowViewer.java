@@ -61,13 +61,10 @@ public final class TableReflowViewer {
       if (hit == null) return fallback(view, event);
       tableHit = true;
 
-      Object originalTable = findOriginalTableBlock(blocks, hit[0]);
-      if (originalTable == null) {
-        synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
-        return false; // Never fall through to the single-cell graphic-frame viewer.
-      }
-
-      Object rect = blockRect(originalTable, cl);
+      // The marker PathColl itself stores the original PDF-space rectangle.
+      // Do not search preceding type-3 Reflow blocks: those are transformed
+      // graphics and may be a synthetic one-cell frame, not the source table.
+      Object rect = blockRect(hit, cl);
       Object screenRect = call(view, "getScreenRect",
           new Class<?>[]{int.class, Class.forName("com.cerience.reader.render.XYRect", true, cl)},
           page, rect);
@@ -130,7 +127,9 @@ public final class TableReflowViewer {
    * positive-area paths define the clickable cell rectangle.
    */
   /**
-   * Returns {negative source marker, index of the synthetic text cell}.
+   * Returns {negative source marker, index of the synthetic text cell,
+   * original PDF left, top, right and bottom}. The marker PathColl is kept
+   * on each synthetic cell and retains the full source-table rectangle.
    * The visible cell frame is a sibling type-3 block, so include that sibling
    * in hit-testing as well as the text block's glyph bounds.
    */
@@ -140,14 +139,15 @@ public final class TableReflowViewer {
       Vector objs = (Vector)field(block, "objs");
       if (objs == null || objs.isEmpty()) continue;
       int marker = 0;
+      Object sourceMarker = null;
       for (int j = 0; j < objs.size(); j++) {
         Object obj = objs.elementAt(j);
         if (isPathColl(obj)) {
           int area = number(field(obj, "area"));
-          if (area < 0) marker = area;
+          if (area < 0) { marker = area; sourceMarker = obj; }
         }
       }
-      if (marker >= 0) continue;
+      if (marker >= 0 || sourceMarker == null) continue;
 
       boolean inText = x >= number(field(block, "xBegin"))
           && x < number(field(block, "xEnd"))
@@ -164,59 +164,21 @@ public final class TableReflowViewer {
           inFrame = r > l && b > t && x >= l && x < r && y >= t && y < b;
         }
       }
-      if (inText || inFrame) return new int[]{marker, i};
-    }
-    return null;
-  }
-
-  /**
-   * prepare() preserves the source type-3 table before appending its generated
-   * text cells. makeReflowBlocks() preserves that order in getReflowBlocks(),
-   * so the nearest preceding type-3 block before the first marked cell is the
-   * original table displayed above the Reflow table.
-   */
-  private static Object findOriginalTableBlock(Vector blocks, int marker) throws Exception {
-    // A press can land on any row. Resolve the FIRST generated cell carrying
-    // this table marker, otherwise a later cell would pick the previous cell's
-    // sibling frame (also type 3) and reopen only that single cell.
-    int firstMarkedIndex = -1;
-    for (int i = 0; i < blocks.size(); i++) {
-      Object block = blocks.elementAt(i);
-      Vector objs = (Vector)field(block, "objs");
-      if (objs == null) continue;
-      boolean hasMarker = false;
-      for (int j = 0; j < objs.size(); j++) {
-        Object obj = objs.elementAt(j);
-        if (isPathColl(obj) && number(field(obj, "area")) == marker) {
-          hasMarker = true;
-          break;
-        }
+      if (inText || inFrame) {
+        return new int[]{marker, i,
+            number(field(sourceMarker,"xBegin")), number(field(sourceMarker,"yBegin")),
+            number(field(sourceMarker,"xEnd")), number(field(sourceMarker,"yEnd"))};
       }
-      if (hasMarker) { firstMarkedIndex = i; break; }
-    }
-    if (firstMarkedIndex < 0) return null;
-
-    // The original source table block is preserved immediately before the
-    // generated cells by TableReflowBuilder.prepare().
-    for (int i = firstMarkedIndex - 1; i >= 0; i--) {
-      Object candidate = blocks.elementAt(i);
-      if (number(field(candidate, "type")) != 3) continue;
-      int left = number(field(candidate, "xBegin"));
-      int top = number(field(candidate, "yBegin"));
-      int right = number(field(candidate, "xEnd"));
-      int bottom = number(field(candidate, "yEnd"));
-      if (right > left && bottom > top) return candidate;
     }
     return null;
   }
 
-  private static Object blockRect(Object block, ClassLoader cl) throws Exception {
+  private static Object blockRect(int[] hit, ClassLoader cl) throws Exception {
+    if(hit==null || hit.length<6) throw new IllegalArgumentException("Missing source table bounds");
     Class<?> rectClass = Class.forName("com.cerience.reader.render.XYRect", true, cl);
     Object rect = rectClass.getConstructor().newInstance();
-    int left = number(field(block, "xBegin"));
-    int top = number(field(block, "yBegin"));
-    int right = number(field(block, "xEnd"));
-    int bottom = number(field(block, "yEnd"));
+    int left=hit[2], top=hit[3], right=hit[4], bottom=hit[5];
+    if(right<=left || bottom<=top) throw new IllegalArgumentException("Invalid source table bounds");
     rectClass.getField("x").setInt(rect, left);
     rectClass.getField("y").setInt(rect, top);
     rectClass.getField("width").setInt(rect, right-left);

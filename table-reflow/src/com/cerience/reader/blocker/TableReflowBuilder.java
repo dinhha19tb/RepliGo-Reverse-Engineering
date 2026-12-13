@@ -8,6 +8,11 @@ public final class TableReflowBuilder {
   private static final String P = "com.cerience.reader.blocker.";
   private static final Map<Object,int[]> SOURCE_BOUNDS =
       Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
+  // The native selection engine keeps references to the original CharObj
+  // instances. Reflow lays out cloned characters, so retain this association
+  // and copy the resulting Reflow hit boxes back without changing PDF bounds.
+  private static final Map<Object,Object> SOURCE_CHARS =
+      Collections.synchronizedMap(new WeakHashMap<Object,Object>());
   private static final Map<Object,Map<Integer,Integer>> TABLE_BOTTOMS =
       Collections.synchronizedMap(new WeakHashMap<Object,Map<Integer,Integer>>());
   private TableReflowBuilder() {}
@@ -223,9 +228,39 @@ public final class TableReflowBuilder {
       Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
       f(sourceMarker,"area").setInt(sourceMarker,marker);
       reflowBlock.getClass().getMethod("AddPathColl",pathColl).invoke(reflowBlock,sourceMarker);
+
+      // The native text selector reads the original page's CharObj array,
+      // not the temporary clones used to build the stacked table cells.
+      // Publish only the Reflow hit-box coordinates on those original chars.
+      syncReflowSelection(sourceBlock);
     } catch(Throwable ignored) {
       // A frame or hit-marker failure must never break text reflow.
     }
+  }
+
+  static void syncReflowSelection(Object sourceBlock) {
+    try {
+      Vector objects=(Vector)f(sourceBlock,"objs").get(sourceBlock);
+      for(int i=0;i<objects.size();i++) {
+        Object line=objects.elementAt(i);
+        if(!line.getClass().getName().equals(P+"TextLineObj")) continue;
+        for(Object word=f(line,"firstWord").get(line);word!=null;word=f(word,"nextWord").get(word)) {
+          for(Object clone=f(word,"firstChar").get(word);clone!=null;clone=f(clone,"nextChar").get(clone)) {
+            Object original=SOURCE_CHARS.get(clone);
+            if(original==null) continue;
+            copyInt(clone,original,"reflowXBegin");
+            copyInt(clone,original,"reflowXEnd");
+            copyInt(clone,original,"reflowYBegin");
+            copyInt(clone,original,"reflowYEnd");
+          }
+        }
+      }
+    } catch(Throwable ignored) {}
+  }
+
+  private static void copyInt(Object source,Object target,String name) {
+    try { f(target,name).setInt(target,f(source,name).getInt(source)); }
+    catch(Throwable ignored) {}
   }
 
   static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
@@ -350,6 +385,7 @@ public final class TableReflowBuilder {
       try { f(copy,name).setInt(copy,f(source,name).getInt(source)); } catch(Throwable ignored) {}
     }
     try { f(copy,"textObj").set(copy,f(source,"textObj").get(source)); } catch(Throwable ignored) {}
+    SOURCE_CHARS.put(copy,source);
     return copy;
   }
 
