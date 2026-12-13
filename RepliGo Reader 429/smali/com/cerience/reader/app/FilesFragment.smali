@@ -2753,6 +2753,7 @@
     .line 267
     :cond_1
     :goto_1
+    invoke-direct {p0}, Lcom/cerience/reader/app/FilesFragment;->restoreDeviceRoot()V
     const/4 v2, 0x1
 
     invoke-virtual {p0, v2}, Lcom/cerience/reader/app/FilesFragment;->setHasOptionsMenu(Z)V
@@ -3054,7 +3055,7 @@
 .end method
 
 .method public onCreateOptionsMenu(Landroid/view/Menu;Landroid/view/MenuInflater;)V
-    .locals 2
+    .locals 4
     .param p1, "menu"    # Landroid/view/Menu;
     .param p2, "inflater"    # Landroid/view/MenuInflater;
 
@@ -3072,6 +3073,20 @@
 
     invoke-virtual {v0, v1, p1}, Landroid/view/MenuInflater;->inflate(ILandroid/view/Menu;)V
 
+    invoke-direct {p0}, Lcom/cerience/reader/app/FilesFragment;->isDeviceFragment()Z
+    move-result v0
+    if-eqz v0, :menu_done
+    const/4 v0, 0x0
+    const v1, 0x70000f0
+    const/4 v2, 0x0
+    const-string v3, "Bộ nhớ trong"
+    invoke-interface {p1, v0, v1, v2, v3}, Landroid/view/Menu;->add(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;
+    const/4 v0, 0x0
+    const v1, 0x70000f1
+    const/4 v2, 0x1
+    const-string v3, "Thẻ SD"
+    invoke-interface {p1, v0, v1, v2, v3}, Landroid/view/Menu;->add(IIILjava/lang/CharSequence;)Landroid/view/MenuItem;
+    :menu_done
     .line 361
     return-void
 .end method
@@ -3844,6 +3859,211 @@
     goto :goto_0
 .end method
 
+.method private restoreDeviceRoot()V
+    .locals 4
+    invoke-direct {p0}, Lcom/cerience/reader/app/FilesFragment;->isDeviceFragment()Z
+    move-result v0
+    if-eqz v0, :restore_root_done
+    invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
+    move-result-object v0
+    if-eqz v0, :restore_root_done
+    const-string v1, "repligo_sd_access"
+    const/4 v2, 0x0
+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v1
+    const-string v2, "storage_root"
+    const-string v3, "/storage/emulated/0"
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    invoke-static {v1}, Lcom/cerience/reader/app/Device;->setStorageRoot(Ljava/lang/String;)V
+    :restore_root_done
+    return-void
+.end method
+
+.method private setDeviceRoot(Ljava/lang/String;)V
+    .locals 4
+    invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
+    move-result-object v0
+    if-eqz v0, :set_root_done
+    invoke-static {p1}, Lcom/cerience/reader/app/Device;->setStorageRoot(Ljava/lang/String;)V
+    invoke-static {v0, p1}, Lcom/cerience/reader/app/Prefs;->setCurrentDeviceDirectory(Landroid/content/Context;Ljava/lang/String;)V
+    const-string v1, "repligo_sd_access"
+    const/4 v2, 0x0
+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v1
+    invoke-interface {v1}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    const-string v2, "storage_root"
+    invoke-interface {v1, v2, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {v1}, Landroid/content/SharedPreferences$Editor;->apply()V
+    invoke-virtual {p0, p1}, Lcom/cerience/reader/app/FilesFragment;->setCurDir(Ljava/lang/String;)V
+    :set_root_done
+    return-void
+.end method
+
+.method private navigateToSdRoot(Landroid/net/Uri;)V
+    .locals 6
+    if-eqz p1, :sd_root_done
+    invoke-static {p1}, Landroid/provider/DocumentsContract;->getTreeDocumentId(Landroid/net/Uri;)Ljava/lang/String;
+    move-result-object v0
+    if-eqz v0, :sd_root_done
+    const-string v1, ":"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+    move-result v2
+    if-ltz v2, :sd_root_fallback
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    move-result-object v3
+    const-string v4, "primary"
+    invoke-virtual {v4, v3}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    move-result v4
+    if-eqz v4, :sd_root_external
+    const-string v3, "/storage/emulated/0"
+    goto :sd_root_apply
+    :sd_root_external
+    new-instance v4, Ljava/lang/StringBuilder;
+    const-string v5, "/storage/"
+    invoke-direct {v4, v5}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+    invoke-virtual {v4, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v4
+    invoke-virtual {v4}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v3
+    goto :sd_root_apply
+    :sd_root_fallback
+    const-string v3, "/storage"
+    :sd_root_apply
+    invoke-direct {p0, v3}, Lcom/cerience/reader/app/FilesFragment;->setDeviceRoot(Ljava/lang/String;)V
+    :sd_root_done
+    return-void
+.end method
+
+.method private openSdPdfPicker()V
+    .locals 4
+    invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
+    move-result-object v0
+    if-eqz v0, :sd_picker_done
+    const-string v1, "repligo_sd_access"
+    const/4 v2, 0x0
+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v1
+    const-string v2, "tree_uri"
+    const/4 v3, 0x0
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    if-eqz v1, :sd_request_tree
+    invoke-static {v1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+    move-result-object v1
+    invoke-direct {p0, v1}, Lcom/cerience/reader/app/FilesFragment;->navigateToSdRoot(Landroid/net/Uri;)V
+    goto :sd_picker_done
+    :sd_request_tree
+    new-instance v1, Landroid/content/Intent;
+    const-string v2, "android.intent.action.OPEN_DOCUMENT_TREE"
+    invoke-direct {v1, v2}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+    const/16 v2, 0xc3
+    invoke-virtual {v1, v2}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    const/16 v2, 0x5d2
+    invoke-virtual {p0, v1, v2}, Lcom/cerience/reader/app/FilesFragment;->startActivityForResult(Landroid/content/Intent;I)V
+    :sd_picker_done
+    return-void
+.end method
+
+.method private launchSdPdfPicker(Landroid/net/Uri;)V
+    .locals 4
+    new-instance v0, Landroid/content/Intent;
+    const-string v1, "android.intent.action.OPEN_DOCUMENT"
+    invoke-direct {v0, v1}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+    const-string v1, "application/pdf"
+    invoke-virtual {v0, v1}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
+    const-string v1, "android.intent.category.OPENABLE"
+    invoke-virtual {v0, v1}, Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;
+    const/16 v1, 0x41
+    invoke-virtual {v0, v1}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    if-eqz p1, :sd_launch_picker
+    invoke-static {p1}, Landroid/provider/DocumentsContract;->getTreeDocumentId(Landroid/net/Uri;)Ljava/lang/String;
+    move-result-object v2
+    invoke-static {p1, v2}, Landroid/provider/DocumentsContract;->buildDocumentUriUsingTree(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;
+    move-result-object v2
+    const-string v1, "android.provider.extra.INITIAL_URI"
+    invoke-virtual {v0, v1, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
+    :sd_launch_picker
+    const/16 v1, 0x5d1
+    invoke-virtual {p0, v0, v1}, Lcom/cerience/reader/app/FilesFragment;->startActivityForResult(Landroid/content/Intent;I)V
+    return-void
+.end method
+
+.method public onActivityResult(IILandroid/content/Intent;)V
+    .locals 7
+    invoke-super {p0, p1, p2, p3}, Landroid/support/v4/app/DialogFragment;->onActivityResult(IILandroid/content/Intent;)V
+    const/16 v0, 0x5d2
+    if-ne p1, v0, :sd_check_pdf_result
+    const/4 v0, -0x1
+    if-ne p2, v0, :saf_result_done
+    if-eqz p3, :saf_result_done
+    invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
+    move-result-object v1
+    if-eqz v1, :saf_result_done
+    invoke-virtual {p3}, Landroid/content/Intent;->getFlags()I
+    move-result v2
+    and-int/lit8 v2, v2, 0x3
+    if-nez v2, :sd_tree_have_flags
+    const/4 v2, 0x1
+    :sd_tree_have_flags
+    invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
+    move-result-object v3
+    if-eqz v3, :saf_result_done
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v4
+    invoke-virtual {v4, v1, v2}, Landroid/content/ContentResolver;->takePersistableUriPermission(Landroid/net/Uri;I)V
+    const-string v4, "repligo_sd_access"
+    const/4 v5, 0x0
+    invoke-virtual {v3, v4, v5}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v4
+    invoke-interface {v4}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v4
+    const-string v5, "tree_uri"
+    invoke-virtual {v1}, Landroid/net/Uri;->toString()Ljava/lang/String;
+    move-result-object v6
+    invoke-interface {v4, v5, v6}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    move-result-object v4
+    invoke-interface {v4}, Landroid/content/SharedPreferences$Editor;->apply()V
+    invoke-direct {p0, v1}, Lcom/cerience/reader/app/FilesFragment;->navigateToSdRoot(Landroid/net/Uri;)V
+    goto :saf_result_done
+
+    :sd_check_pdf_result
+    const/16 v0, 0x5d1
+    if-ne p1, v0, :saf_result_done
+    const/4 v0, -0x1
+    if-ne p2, v0, :saf_result_done
+    if-eqz p3, :saf_result_done
+    invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
+    move-result-object v1
+    if-eqz v1, :saf_result_done
+    invoke-virtual {p3}, Landroid/content/Intent;->getFlags()I
+    move-result v2
+    and-int/lit8 v2, v2, 0x3
+    if-nez v2, :saf_have_pdf_flags
+    const/4 v2, 0x1
+    :saf_have_pdf_flags
+    invoke-virtual {p0}, Lcom/cerience/reader/app/FilesFragment;->getActivity()Landroid/support/v4/app/FragmentActivity;
+    move-result-object v3
+    if-eqz v3, :saf_result_done
+    invoke-virtual {v3}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v4
+    invoke-virtual {v4, v1, v2}, Landroid/content/ContentResolver;->takePersistableUriPermission(Landroid/net/Uri;I)V
+    new-instance v4, Landroid/content/Intent;
+    const-string v5, "android.intent.action.VIEW"
+    const-class v0, Lcom/cerience/reader/app/RenderScreen;
+    invoke-direct {v4, v5, v1, v3, v0}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;Landroid/content/Context;Ljava/lang/Class;)V
+    const-string v5, "application/pdf"
+    invoke-virtual {v4, v1, v5}, Landroid/content/Intent;->setDataAndType(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;
+    const/4 v5, 0x1
+    invoke-virtual {v4, v5}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+    invoke-virtual {p0, v4}, Lcom/cerience/reader/app/FilesFragment;->startActivity(Landroid/content/Intent;)V
+    :saf_result_done
+    return-void
+.end method
+
 .method public onOptionsItemSelected(Landroid/view/MenuItem;)Z
     .locals 3
     .param p1, "item"    # Landroid/view/MenuItem;
@@ -3851,6 +4071,19 @@
     .prologue
     const/4 v0, 0x1
 
+    invoke-interface {p1}, Landroid/view/MenuItem;->getItemId()I
+    move-result v1
+    const v2, 0x70000f0
+    if-ne v1, v2, :check_sd_storage
+    const-string v1, "/storage/emulated/0"
+    invoke-direct {p0, v1}, Lcom/cerience/reader/app/FilesFragment;->setDeviceRoot(Ljava/lang/String;)V
+    return v0
+    :check_sd_storage
+    const v2, 0x70000f1
+    if-ne v1, v2, :normal_storage_menu
+    invoke-direct {p0}, Lcom/cerience/reader/app/FilesFragment;->openSdPdfPicker()V
+    return v0
+    :normal_storage_menu
     .line 384
     invoke-interface {p1}, Landroid/view/MenuItem;->getItemId()I
 
