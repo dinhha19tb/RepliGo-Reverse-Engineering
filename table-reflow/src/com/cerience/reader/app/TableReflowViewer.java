@@ -107,25 +107,65 @@ public final class TableReflowViewer {
       showViewer.setAccessible(true);
       showViewer.invoke(null, context, crop, 3);
       return true;
-    } catch (Throwable ignored) {
+    } catch (Throwable failure) {
+      logFailure("Table Reflow viewer failed", failure);
       return fallback(view, event);
     }
   }
 
+  private static void logFailure(String message, Throwable failure) {
+    try {
+      Class<?> log = Class.forName("android.util.Log");
+      log.getMethod("e", String.class, String.class, Throwable.class)
+          .invoke(null, "TableReflowViewer", message, failure);
+    } catch (Throwable ignored) {}
+  }
+
+  /**
+   * Hit-test against the actual Reflow table frame, not ReflowBlockObj's
+   * text-only bounds. AddReflowTextLine() derives those bounds from glyphs,
+   * so blank padding inside a cell and the outer frame are outside the block.
+   *
+   * Each synthetic table cell carries one negative-area source marker
+   * (original PDF coordinates) plus visible frame PathColls (Reflow
+   * coordinates). The negative marker identifies the source table; the
+   * positive-area paths define the clickable cell rectangle.
+   */
   private static Integer findMarker(Vector blocks, int x, int y) throws Exception {
     for (int i = blocks.size()-1; i >= 0; i--) {
       Object block = blocks.elementAt(i);
-      int x1=number(field(block,"xBegin")), x2=number(field(block,"xEnd"));
-      int y1=number(field(block,"yBegin")), y2=number(field(block,"yEnd"));
-      if (x < x1 || x >= x2 || y < y1 || y >= y2) continue;
-      Vector objs=(Vector)field(block,"objs");
-      if (objs == null) continue;
-      for (int j=0;j<objs.size();j++) {
-        Object obj=objs.elementAt(j);
-        if (isPathColl(obj)) {
-          int area=number(field(obj,"area"));
-          if (area < 0) return Integer.valueOf(area);
+      Vector objs = (Vector)field(block, "objs");
+      if (objs == null || objs.isEmpty()) continue;
+
+      int marker = 0;
+      int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
+      int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
+      for (int j = 0; j < objs.size(); j++) {
+        Object obj = objs.elementAt(j);
+        if (!isPathColl(obj)) continue;
+
+        int area = number(field(obj, "area"));
+        if (area < 0) {
+          marker = area;
+          continue;
         }
+
+        // Frame PathColls use Reflow coordinates. The negative marker stays
+        // in original PDF coordinates and must never participate in hit-test.
+        int x1 = number(field(obj, "xBegin"));
+        int y1 = number(field(obj, "yBegin"));
+        int x2 = number(field(obj, "xEnd"));
+        int y2 = number(field(obj, "yEnd"));
+        if (x2 <= x1 || y2 <= y1) continue;
+        left = Math.min(left, x1);
+        top = Math.min(top, y1);
+        right = Math.max(right, x2);
+        bottom = Math.max(bottom, y2);
+      }
+
+      if (marker < 0 && left < right && top < bottom
+          && x >= left && x < right && y >= top && y < bottom) {
+        return Integer.valueOf(marker);
       }
     }
     return null;
