@@ -135,31 +135,75 @@ public final class TableReflowBuilder {
   private static void addCellFrame(Object cell,int left,int top,int right,int bottom,
                                    int layer,int tableMarker,ClassLoader cl) {
     try {
-      Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
-      Object path=pathClass.getDeclaredConstructor().newInstance();
+      Object marker = makePathColl(left,top,right,bottom,layer,0,cl);
+      f(marker,"area").setInt(marker,-Math.max(1,tableMarker));
+      ((Vector)f(cell,"objs").get(cell)).addElement(marker);
+    } catch (Throwable ignored) {
+      // Keep table text reflow functional if a device lacks path support.
+    }
+  }
+
+  /**
+   * Called by Blocker.makeReflowBlocks after the cell's text has been laid out.
+   * The visible frame is created in reflow coordinates, while a transparent
+   * marker retains the original PDF cell rectangle for the long-press viewer.
+   */
+  public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
+    try {
+      Vector src=(Vector)f(sourceBlock,"objs").get(sourceBlock);
+      Object marker=null;
+      for(int i=0;i<src.size();i++) {
+        Object o=src.elementAt(i);
+        if(o.getClass().getName().equals(P+"PathColl") && n(o,"area")<0) {
+          marker=o; break;
+        }
+      }
+      if(marker==null) return;
+
+      int pad=Math.max(2,margin/2);
+      int left=n(reflowBlock,"xBegin")-margin;
+      int top=n(reflowBlock,"yBegin")-pad;
+      int right=n(reflowBlock,"xEnd")+margin;
+      int bottom=n(reflowBlock,"yEnd")+pad;
+      if(right<=left || bottom<=top) return;
+
+      ClassLoader cl=reflowBlock.getClass().getClassLoader();
+      int layer=n(marker,"layer");
+      Object frame=makePathColl(left,top,right,bottom,layer,0xff777777,cl);
+      f(reflowBlock,"objs").get(reflowBlock);
+      Method addPath=reflowBlock.getClass().getMethod("AddPathColl",
+          Class.forName(P+"PathColl",true,cl));
+      addPath.invoke(reflowBlock,frame);
+      addPath.invoke(reflowBlock,marker);
+    } catch(Throwable ignored) {
+      // A failed decoration must never break the underlying text reflow.
+    }
+  }
+
+  private static Object makePathColl(int left,int top,int right,int bottom,
+                                     int layer,int color,ClassLoader cl) throws Exception {
+    Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
+    Object path=pathClass.getDeclaredConstructor().newInstance();
+    boolean visible=color!=0;
+    if(visible) {
       pathClass.getMethod("moveTo",float.class,float.class).invoke(path,(float)left,(float)top);
       pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)top);
       pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)bottom);
       pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)left,(float)bottom);
       pathClass.getMethod("close").invoke(path);
-
-      Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
-      Object bbox=rectClass.getConstructor(int.class,int.class,int.class,int.class)
-          .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
-      Class<?> pathArrayClass=Array.newInstance(pathClass,0).getClass();
-      Class<?> pathObjClass=Class.forName("com.cerience.reader.render.PathObj",true,cl);
-      Constructor<?> pathCtor=pathObjClass.getConstructor(rectClass,int.class,float.class,
-          pathClass,int.class,int.class,rectClass,pathArrayClass,Vector.class);
-      Object pathObj=pathCtor.newInstance(bbox,0xff777777,1.25f,path,2,5,null,null,null);
-
-      Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
-      Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
-      Object pathColl=collCtor.newInstance(pathObj,false,false,layer);
-      f(pathColl,"area").setInt(pathColl,-Math.max(1,tableMarker));
-      ((Vector)f(cell,"objs").get(cell)).addElement(pathColl);
-    } catch (Throwable ignored) {
-      // Keep table text reflow functional if a device lacks path support.
     }
+    Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+    Object bbox=rectClass.getConstructor(int.class,int.class,int.class,int.class)
+        .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+    Class<?> pathArrayClass=Array.newInstance(pathClass,0).getClass();
+    Class<?> pathObjClass=Class.forName("com.cerience.reader.render.PathObj",true,cl);
+    Constructor<?> pathCtor=pathObjClass.getConstructor(rectClass,int.class,float.class,
+        pathClass,int.class,int.class,rectClass,pathArrayClass,Vector.class);
+    Object pathObj=pathCtor.newInstance(bbox,color,visible?1.25f:0.0f,path,
+        visible?2:0,visible?5:0,null,null,null);
+    Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
+    Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
+    return collCtor.newInstance(pathObj,false,false,layer);
   }
 
   private static Object copyWord(Object w,ClassLoader cl) throws Exception {
