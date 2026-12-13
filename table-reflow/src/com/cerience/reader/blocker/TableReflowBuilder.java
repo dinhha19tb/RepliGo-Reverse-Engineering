@@ -169,25 +169,17 @@ public final class TableReflowBuilder {
       int marker=source[6];
       if(marker>=0) return;
 
-      Vector objs=(Vector)f(reflowBlock,"objs").get(reflowBlock);
-      Object firstLine=null;
-      for(int i=0;i<objs.size();i++) {
-        Object candidate=objs.elementAt(i);
-        if(candidate!=null && candidate.getClass().getName().equals(
-            "com.cerience.reader.blocker.ReflowTextLineObj")) {
-          firstLine=candidate;
-          break;
-        }
-      }
-      if(firstLine==null) return;
-
-      // TextObj/ ReflowTextLineObj bounds are created by makeReflowBlocks
-      // in the NEW reflow layout coordinate space. sourceBlock.xBegin/xEnd
-      // remain in original PDF coordinates, so mixing them made the paths
-      // land outside the visible Reflow clip. Use the output page width and
-      // the actual reflow line bounds for all visible frame geometry.
+      // Table blocks are graphic ReflowBlockObj instances (type 3), not
+      // text-only blocks. RenderContext only visits their PathColl children
+      // in the graphic-block branch, so this method must be called there.
+      // Use the output bounds assigned by makeReflowBlocks; no
+      // ReflowTextLineObj is required for a table block.
+      int outputLeft=n(reflowBlock,"xBegin");
+      int outputRight=n(reflowBlock,"xEnd");
       int[] frame=computeFrameBounds(n(reflowBlock,"yBegin"),n(reflowBlock,"yEnd"),
-          margin,pageWidth);
+          0,Math.max(2,outputRight-outputLeft));
+      frame[0]+=outputLeft;
+      frame[2]+=outputLeft;
       // ReflowBlockObj stores a source-to-output affine transform. PathObj
       // geometry is consumed in source-page coordinates and transformed by
       // the Reflow renderer, so convert the viewport frame back before adding
