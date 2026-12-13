@@ -217,10 +217,10 @@ public final class TableReflowViewer {
     int top = number(field(block, "yBegin"));
     int right = number(field(block, "xEnd"));
     int bottom = number(field(block, "yEnd"));
-    field(rect, "x").setInt(rect, left);
-    field(rect, "y").setInt(rect, top);
-    field(rect, "width").setInt(rect, right-left);
-    field(rect, "height").setInt(rect, bottom-top);
+    rectClass.getField("x").setInt(rect, left);
+    rectClass.getField("y").setInt(rect, top);
+    rectClass.getField("width").setInt(rect, right-left);
+    rectClass.getField("height").setInt(rect, bottom-top);
     return rect;
   }
 
