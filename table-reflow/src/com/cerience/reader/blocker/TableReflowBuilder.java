@@ -98,6 +98,10 @@ public final class TableReflowBuilder {
     addLine.setAccessible(true); addWord.setAccessible(true);
 
     Vector out=new Vector();
+    int totalCells=0;
+    for(TreeMap<Integer,TreeMap<Integer,List<Object>>> rowCells:cells.values())
+      totalCells+=rowCells.size();
+    int emittedCells=0;
     int stackTop=rows.get(0);
     for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
       int r=re.getKey();
@@ -129,8 +133,10 @@ public final class TableReflowBuilder {
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
           markCell(cell, tableMarker);
-          SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd")});
+          SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
+              emittedCells==0?1:0,emittedCells==totalCells-1?1:0});
           out.addElement(cell);
+          emittedCells++;
         }
         stackTop += cellHeight;
       }
@@ -148,9 +154,9 @@ public final class TableReflowBuilder {
   }
 
   /**
-   * Add one horizontal separator at the bottom of each stacked cell and an
-   * invisible source-table hit marker. Cells are laid out as a single column;
-   * no individual cell boxes or vertical per-cell frames are drawn.
+   * Draw a single outside rectangle around the complete stacked table and
+   * full-width horizontal separators between its cells. The invisible marker
+   * retains the original PDF crop bounds for the long-press viewer.
    */
   public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
     try {
@@ -169,34 +175,47 @@ public final class TableReflowBuilder {
       }
       if(firstLine==null) return;
 
-      int left=n(reflowBlock,"xBegin");
-      int right=n(reflowBlock,"xEnd");
-      int bottom=n(reflowBlock,"yEnd");
-      if(right<=left) return;
-
-      Field underlineField=f(firstLine,"underlines");
-      Vector underlines=(Vector)underlineField.get(firstLine);
-      if(underlines==null) {
-        underlines=new Vector(2,2);
-        underlineField.set(firstLine,underlines);
-      }
-      ClassLoader cl=reflowBlock.getClass().getClassLoader();
-      Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
-      Constructor<?> rectCtor=rectClass.getConstructor(int.class,int.class,int.class,int.class);
-      underlines.addElement(rectCtor.newInstance(left,bottom-2,right-left,2));
-
       int[] source=SOURCE_BOUNDS.get(sourceBlock);
       if(source==null) source=new int[]{n(sourceBlock,"xBegin"),n(sourceBlock,"yBegin"),
-          n(sourceBlock,"xEnd"),n(sourceBlock,"yEnd")};
+          n(sourceBlock,"xEnd"),n(sourceBlock,"yEnd"),0,0};
+      int numerator=Math.max(1,n(reflowBlock,"scaleNumerator"));
+      int denominator=Math.max(1,n(reflowBlock,"scaleDenominator"));
+      float scale=(float)numerator/(float)denominator;
+      int inset=Math.max(2,Math.round(12f*scale));
+      int left=n(reflowBlock,"xBegin")-inset;
+      int width=Math.max(4,Math.round((source[2]-source[0])*scale));
+      int right=left+width;
+      int top=n(reflowBlock,"yBegin")-Math.max(2,Math.round(3f*scale));
+      int contentBottom=Math.max(n(reflowBlock,"yEnd"),top+Math.round((sourceBlockHeight(sourceBlock))*scale));
+      int bottom=contentBottom+Math.max(2,Math.round(3f*scale));
       int layer=n(sourceBlock,"layer");
-      Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
-      f(sourceMarker,"area").setInt(sourceMarker,marker);
+      ClassLoader cl=reflowBlock.getClass().getClassLoader();
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
       Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
+      int color=0xff444444;
+
+      // The two vertical edges are repeated per cell and join into one
+      // continuous outer rectangle in the stacked one-column layout.
+      addPath.invoke(reflowBlock,makePathColl(left,top,left+2,bottom,layer,color,cl));
+      addPath.invoke(reflowBlock,makePathColl(right-2,top,right,bottom,layer,color,cl));
+
+      // Every cell contributes a full-width bottom separator. The last one
+      // is also the bottom edge of the outside rectangle.
+      addPath.invoke(reflowBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
+      if(source.length>4 && source[4]==1)
+        addPath.invoke(reflowBlock,makePathColl(left,top,right,top+2,layer,color,cl));
+
+      // Marker coordinates deliberately remain in original PDF page space.
+      Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
+      f(sourceMarker,"area").setInt(sourceMarker,marker);
       addPath.invoke(reflowBlock,sourceMarker);
     } catch(Throwable ignored) {
-      // A separator or hit-marker failure must never break text reflow.
+      // A frame or hit-marker failure must never break text reflow.
     }
+  }
+
+  private static int sourceBlockHeight(Object sourceBlock) {
+    return Math.max(1,n(sourceBlock,"yEnd")-n(sourceBlock,"yBegin"));
   }
 
   private static void shiftWord(Object word,int dx,int dy) throws Exception {
