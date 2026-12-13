@@ -64,23 +64,23 @@ public final class TableReflowViewer {
       // The marker PathColl itself stores the original PDF-space rectangle.
       // Do not search preceding type-3 Reflow blocks: those are transformed
       // graphics and may be a synthetic one-cell frame, not the source table.
-      Object rect = blockRect(hit, cl);
-      Object screenRect = call(view, "getScreenRect",
-          new Class<?>[]{int.class, Class.forName("com.cerience.reader.render.XYRect", true, cl)},
-          page, rect);
-      if (screenRect == null) return false;
-
-      Object pageBitmap = field(rc, "bm");
-      if (pageBitmap == null)
-        pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
+      // The marker bounds are in the ORIGINAL PDF page coordinate space.
+      // Never pass them through RenderView.getScreenRect(): in Reflow that
+      // matrix maps the reflowed layout, not the original PDF page.
+      Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
       if (pageBitmap == null) return false;
 
-      int left = number(field(screenRect, "left"));
-      int top = number(field(screenRect, "top"));
-      int right = number(field(screenRect, "right"));
-      int bottom = number(field(screenRect, "bottom"));
+      int pdfWidth = ((Number)call(pdf, "getPageWidth", new Class<?>[]{int.class}, page)).intValue();
+      int pdfHeight = ((Number)call(pdf, "getPageHeight", new Class<?>[]{int.class}, page)).intValue();
       int bw = ((Number)call(pageBitmap, "getWidth", new Class<?>[0])).intValue();
       int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
+      if (pdfWidth <= 0 || pdfHeight <= 0 || bw <= 0 || bh <= 0) return false;
+
+      int leftPdf = hit[2], topPdf = hit[3], rightPdf = hit[4], bottomPdf = hit[5];
+      int left = (int)((long)leftPdf * bw / pdfWidth);
+      int top = (int)((long)topPdf * bh / pdfHeight);
+      int right = (int)(((long)rightPdf * bw + pdfWidth - 1) / pdfWidth);
+      int bottom = (int)(((long)bottomPdf * bh + pdfHeight - 1) / pdfHeight);
       left = Math.max(0, Math.min(bw, left));
       top = Math.max(0, Math.min(bh, top));
       right = Math.max(0, Math.min(bw, right));
