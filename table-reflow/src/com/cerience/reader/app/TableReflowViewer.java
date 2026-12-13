@@ -16,8 +16,12 @@ public final class TableReflowViewer {
   public static boolean show(Object view, Object event) {
     try {
       Object state = call(view, "getRenderState", new Class<?>[0]);
-      if (state == null || !bool(field(state, "readMode"))) return fallback(view, event);
+      if (state == null) return fallback(view, event);
 
+      // Do not gate table hit-testing on RenderState.readMode.  That flag is
+      // also used by the normal selection pipeline and is not a reliable
+      // indicator that a page currently has generated Reflow blocks.  The
+      // marker lookup below is the authoritative table-Reflow check.
       Object rc = field(state, "rc");
       Object pdf = field(state, "pdfRender");
       if (rc == null || pdf == null) return fallback(view, event);

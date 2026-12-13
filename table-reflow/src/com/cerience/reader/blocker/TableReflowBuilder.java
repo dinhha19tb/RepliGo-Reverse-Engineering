@@ -182,11 +182,16 @@ public final class TableReflowBuilder {
       int denominator=Math.max(1,n(reflowBlock,"scaleDenominator"));
       float scale=(float)numerator/(float)denominator;
       int inset=Math.max(2,Math.round(12f*scale));
-      int left=n(reflowBlock,"xBegin")-inset;
-      int width=Math.max(4,Math.round((source[2]-source[0])*scale));
-      int right=left+width;
-      int top=n(reflowBlock,"yBegin")-Math.max(2,Math.round(3f*scale));
-      int contentBottom=Math.max(n(reflowBlock,"yEnd"),top+Math.round((sourceBlockHeight(sourceBlock))*scale));
+      // The synthetic sourceBlock is deliberately normalized to the full
+      // table width and the stacked cell's own vertical slot.  Anchoring the
+      // frame to reflowBlock.xBegin (the first glyph) shifts each rectangle
+      // according to cell text indentation and made the frame appear missing
+      // or detached from the table.
+      int left=n(sourceBlock,"xBegin")-inset;
+      int right=n(sourceBlock,"xEnd")+inset;
+      int top=Math.min(n(reflowBlock,"yBegin"),n(sourceBlock,"yBegin"))
+          -Math.max(2,Math.round(3f*scale));
+      int contentBottom=Math.max(n(reflowBlock,"yEnd"),n(sourceBlock,"yEnd"));
       int bottom=contentBottom+Math.max(2,Math.round(3f*scale));
       int layer=n(sourceBlock,"layer");
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
