@@ -188,7 +188,18 @@ public final class TableReflowBuilder {
       // the actual reflow line bounds for all visible frame geometry.
       int[] frame=computeFrameBounds(n(reflowBlock,"yBegin"),n(reflowBlock,"yEnd"),
           margin,pageWidth);
-      int left=frame[0], top=frame[1], right=frame[2], bottom=frame[3];
+      // ReflowBlockObj stores a source-to-output affine transform. PathObj
+      // geometry is consumed in source-page coordinates and transformed by
+      // the Reflow renderer, so convert the viewport frame back before adding
+      // PathColl objects. Passing output coordinates here applies the transform
+      // twice and places the frame outside the visible table.
+      int scaleNumerator=n(reflowBlock,"scaleNumerator");
+      int scaleDenominator=n(reflowBlock,"scaleDenominator");
+      if(scaleNumerator<=0 || scaleDenominator<=0) return;
+      int left=mapOutputToSource(frame[0],scaleNumerator,scaleDenominator,n(reflowBlock,"translateX"));
+      int top=mapOutputToSource(frame[1],scaleNumerator,scaleDenominator,n(reflowBlock,"translateY"));
+      int right=mapOutputToSource(frame[2],scaleNumerator,scaleDenominator,n(reflowBlock,"translateX"));
+      int bottom=mapOutputToSource(frame[3],scaleNumerator,scaleDenominator,n(reflowBlock,"translateY"));
       int layer=n(sourceBlock,"layer");
       int verticalTop=top;
       Map<Integer,Integer> tableBottoms=TABLE_BOTTOMS.get(owner);
@@ -232,6 +243,12 @@ public final class TableReflowBuilder {
 
   static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
     return firstCell || previousBottom<0 ? currentTop : previousBottom;
+  }
+
+  /** Invert output = source * numerator / denominator + translate. */
+  static int mapOutputToSource(int output,int numerator,int denominator,int translate) {
+    if(numerator<=0 || denominator<=0) return output;
+    return (int)(((long)output-(long)translate)*(long)denominator/(long)numerator);
   }
 
   static int[] computeFrameBounds(int reflowTop,int reflowBottom,int margin,int pageWidth) {
@@ -302,7 +319,9 @@ public final class TableReflowBuilder {
         visible?2:0,visible?5:0,null,null,null);
     Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
     Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
-    return collCtor.newInstance(pathObj,false,false,layer);
+    boolean horizontal=visible && bottom-top<=2 && right-left>2;
+    boolean vertical=visible && right-left<=2 && bottom-top>2;
+    return collCtor.newInstance(pathObj,horizontal,vertical,layer);
   }
 
   private static Object copyWord(Object w,ClassLoader cl) throws Exception {
