@@ -446,6 +446,8 @@
     .line 331
     iget-object v0, p0, Lcom/cerience/reader/app/RenderView;->gestureDetector:Landroid/view/GestureDetector;
 
+    const/4 v2, 0x1
+
     invoke-virtual {v0, v2}, Landroid/view/GestureDetector;->setIsLongpressEnabled(Z)V
 
     .line 333
