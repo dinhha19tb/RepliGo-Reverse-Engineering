@@ -38,6 +38,10 @@ public final class TableReflowBuilderTest {
     check(narrow[1]==0 && narrow[3]>narrow[1],"frame must have a visible non-negative height");
     int[] tiny=TableReflowBuilder.computeFrameBounds(0,0,8,1);
     check(tiny[0]==0 && tiny[2]==2,"degenerate viewport must still produce valid non-zero width");
+    check(TableReflowBuilder.mapOutputToSource(150,2,1,50)==50,
+        "output X/Y coordinate was not inverted through the Reflow transform");
+    check(TableReflowBuilder.mapOutputToSource(260,3,2,20)==160,
+        "fractional Reflow transform was not inverted correctly");
     check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top");
     check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
     try {
