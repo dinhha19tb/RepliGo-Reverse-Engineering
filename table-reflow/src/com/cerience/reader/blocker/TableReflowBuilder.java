@@ -111,22 +111,64 @@ public final class TableReflowBuilder {
     addLine.setAccessible(true); addWord.setAccessible(true);
 
     Vector out=new Vector();
+    TreeMap<Integer,TreeMap<Integer,List<Object>>> headerRow=cells.get(0);
+    // Treat the first source row as a header only when every column has
+    // content. Otherwise retain the legacy cell-by-cell layout rather than
+    // guessing which row contains headings.
+    boolean repeatHeaders=headerRow!=null && headerRow.size()==colCount;
+    int firstDataRow=repeatHeaders?1:0;
     int totalCells=0;
-    for(TreeMap<Integer,TreeMap<Integer,List<Object>>> rowCells:cells.values())
-      totalCells+=rowCells.size();
+    for(Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
+      if(re.getKey().intValue()<firstDataRow) continue;
+      totalCells+=re.getValue().size();
+    }
     int emittedCells=0;
     int stackTop=rows.get(0);
     for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
       int r=re.getKey();
+      if(r<firstDataRow) continue;
       for (Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce:re.getValue().entrySet()) {
         int c=ce.getKey();
-        int sourceLeft=cols.get(c), sourceTop=rows.get(r);
-        int sourceRight=cols.get(c+1), sourceBottom=rows.get(r+1);
+        int sourceTop=rows.get(r);
+        int sourceBottom=rows.get(r+1);
         int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
-        int cellHeight=Math.max(1,sourceBottom-sourceTop);
-        int shiftX=tableLeft+12-sourceLeft, shiftY=stackTop-sourceTop;
+        int dataHeight=Math.max(1,sourceBottom-sourceTop);
+        TreeMap<Integer,List<Object>> headerLines=repeatHeaders?headerRow.get(c):null;
+        int headerHeight=headerLines==null?0:Math.max(1,rows.get(1)-rows.get(0));
+        int cellHeight=dataHeight+headerHeight;
+        int shiftX=tableLeft+12-cols.get(c);
         Object cell=bctor.newInstance(tableLeft,stackTop,tableRight,stackTop+cellHeight,
             n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
+
+        // A: repeat the corresponding column heading immediately before
+        // this cell's data. Clone it for each occurrence so each row has
+        // independent coordinates and source-character selection mappings.
+        if(headerLines!=null) {
+          int headerShiftY=stackTop-rows.get(0);
+          for(Map.Entry<Integer,List<Object>> he:headerLines.entrySet()) {
+            List<Object> headingWords=new ArrayList<Object>();
+            for(Object originalWord:he.getValue()) headingWords.add(copyWord(originalWord,cl));
+            Collections.sort(headingWords,new Comparator<Object>() {
+              public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
+            });
+            int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
+            for(Object w:headingWords) {
+              shiftWord(w,shiftX,headerShiftY);
+              x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
+              x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
+              fs=n(w,"fontSize"); base=n(w,"baseline");
+            }
+            if(!headingWords.isEmpty()) {
+              Object sourceLine=lines.get(0);
+              Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
+              for(Object w:headingWords) addWord.invoke(newLine,w);
+              addLine.invoke(cell,newLine);
+            }
+          }
+        }
+
+        // Place the original cell content after its repeated heading.
+        int dataShiftY=stackTop+headerHeight-sourceTop;
         for (Map.Entry<Integer,List<Object>> le:ce.getValue().entrySet()) {
           List<Object> ws=le.getValue();
           Collections.sort(ws,new Comparator<Object>() {
@@ -134,7 +176,7 @@ public final class TableReflowBuilder {
           });
           int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
           for (Object w:ws) {
-            shiftWord(w,shiftX,shiftY);
+            shiftWord(w,shiftX,dataShiftY);
             x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
             x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
             fs=n(w,"fontSize"); base=n(w,"baseline");
@@ -145,8 +187,6 @@ public final class TableReflowBuilder {
           addLine.invoke(cell,newLine);
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
-          // Keep the source marker in side metadata keyed by this synthetic
-          // cell; do not overwrite the original table's marker or coordinates.
           SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
               emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
               -Math.max(1,tableMarker)});
@@ -391,7 +431,8 @@ public final class TableReflowBuilder {
       try { f(copy,name).setInt(copy,f(source,name).getInt(source)); } catch(Throwable ignored) {}
     }
     try { f(copy,"textObj").set(copy,f(source,"textObj").get(source)); } catch(Throwable ignored) {}
-    SOURCE_CHARS.put(copy,source);
+    Object originalSource=SOURCE_CHARS.get(source);
+    SOURCE_CHARS.put(copy,originalSource==null?source:originalSource);
     return copy;
   }
 
