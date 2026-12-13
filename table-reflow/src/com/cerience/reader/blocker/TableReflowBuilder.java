@@ -162,36 +162,18 @@ public final class TableReflowBuilder {
    */
   public static void addReflowFrame(Object owner,Object reflowBlock,Object sourceBlock,int margin,int pageWidth) {
     try {
-      // The original APK's BlockObj has no tableReflowMarker field.
-      // The marker is stored with the original source bounds in our weak map.
       int[] source=SOURCE_BOUNDS.get(sourceBlock);
       if(source==null || source.length<7) return;
       int marker=source[6];
       if(marker>=0) return;
 
-      // Table blocks are graphic ReflowBlockObj instances (type 3), not
-      // text-only blocks. RenderContext only visits their PathColl children
-      // in the graphic-block branch, so this method must be called there.
-      // Use the output bounds assigned by makeReflowBlocks; no
-      // ReflowTextLineObj is required for a table block.
-      int outputLeft=n(reflowBlock,"xBegin");
-      int outputRight=n(reflowBlock,"xEnd");
+      // Synthetic table cells are text ReflowBlockObj(type 1). The normal
+      // text renderer intentionally ignores PathColl children, so place the
+      // visible frame in a sibling graphic block (type 3), which follows the
+      // exact PathColl rendering path used by RepliGo's native graphics.
       int[] frame=computeFrameBounds(n(reflowBlock,"yBegin"),n(reflowBlock,"yEnd"),
-          0,Math.max(2,outputRight-outputLeft));
-      frame[0]+=outputLeft;
-      frame[2]+=outputLeft;
-      // ReflowBlockObj stores a source-to-output affine transform. PathObj
-      // geometry is consumed in source-page coordinates and transformed by
-      // the Reflow renderer, so convert the viewport frame back before adding
-      // PathColl objects. Passing output coordinates here applies the transform
-      // twice and places the frame outside the visible table.
-      int scaleNumerator=n(reflowBlock,"scaleNumerator");
-      int scaleDenominator=n(reflowBlock,"scaleDenominator");
-      if(scaleNumerator<=0 || scaleDenominator<=0) return;
-      int left=mapOutputToSource(frame[0],scaleNumerator,scaleDenominator,n(reflowBlock,"translateX"));
-      int top=mapOutputToSource(frame[1],scaleNumerator,scaleDenominator,n(reflowBlock,"translateY"));
-      int right=mapOutputToSource(frame[2],scaleNumerator,scaleDenominator,n(reflowBlock,"translateX"));
-      int bottom=mapOutputToSource(frame[3],scaleNumerator,scaleDenominator,n(reflowBlock,"translateY"));
+          margin,pageWidth);
+      int left=frame[0], top=frame[1], right=frame[2], bottom=frame[3];
       int layer=n(sourceBlock,"layer");
       int verticalTop=top;
       Map<Integer,Integer> tableBottoms=TABLE_BOTTOMS.get(owner);
@@ -202,33 +184,45 @@ public final class TableReflowBuilder {
       Integer previous=tableBottoms.get(Integer.valueOf(marker));
       verticalTop=frameVerticalTop(source[4]==1,top,
           previous==null?-1:previous.intValue());
+
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
+      Class<?> reflowClass=Class.forName(P+"ReflowBlockObj",true,cl);
+      Object frameBlock=reflowClass.getConstructor(int.class,int.class).newInstance(-1,3);
+      f(frameBlock,"xBegin").setInt(frameBlock,left);
+      f(frameBlock,"yBegin").setInt(frameBlock,top);
+      f(frameBlock,"xEnd").setInt(frameBlock,right);
+      f(frameBlock,"yEnd").setInt(frameBlock,bottom);
+      f(frameBlock,"scaleNumerator").setInt(frameBlock,1);
+      f(frameBlock,"scaleDenominator").setInt(frameBlock,1);
+      f(frameBlock,"translateX").setInt(frameBlock,0);
+      f(frameBlock,"translateY").setInt(frameBlock,0);
+
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
-      Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
+      Method addPath=frameBlock.getClass().getMethod("AddPathColl",pathColl);
       int color=0xff444444;
-
-      // Extend the two side edges from the preceding cell's separator to
-      // this cell's bottom. This joins every segment into one uninterrupted
-      // outside rectangle even when the reflow text leaves vertical gaps.
-      addPath.invoke(reflowBlock,makePathColl(left,verticalTop,left+2,bottom,layer,color,cl));
-      addPath.invoke(reflowBlock,makePathColl(right-2,verticalTop,right,bottom,layer,color,cl));
-
-      // One full-width horizontal divider after each cell; first cell also
-      // supplies the top edge and last cell supplies the bottom edge.
-      addPath.invoke(reflowBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
+      addPath.invoke(frameBlock,makePathColl(left,verticalTop,left+2,bottom,layer,color,cl));
+      addPath.invoke(frameBlock,makePathColl(right-2,verticalTop,right,bottom,layer,color,cl));
+      addPath.invoke(frameBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
       if(source[4]==1)
-        addPath.invoke(reflowBlock,makePathColl(left,top,right,top+2,layer,color,cl));
-      // Keep the join coordinate in output space; the next cell converts it once.
-      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(frame[3]));
+        addPath.invoke(frameBlock,makePathColl(left,top,right,top+2,layer,color,cl));
+
+      // makeReflowBlocks has already inserted the text cell. Append the
+      // graphic frame immediately after it so calcReflow creates a drawable
+      // type-1 LineLocation for this type-3 frame block.
+      Vector allBlocks=(Vector)f(owner,"reflowBlocks").get(owner);
+      allBlocks.addElement(frameBlock);
+
+      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(bottom));
       if(source[5]==1) {
         tableBottoms.remove(Integer.valueOf(marker));
         if(tableBottoms.isEmpty()) TABLE_BOTTOMS.remove(owner);
       }
 
-      // Marker coordinates deliberately remain in original PDF page space.
+      // Keep the invisible original-PDF bounds marker with the text cell for
+      // the existing long-press/table-source viewer hit testing.
       Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
       f(sourceMarker,"area").setInt(sourceMarker,marker);
-      addPath.invoke(reflowBlock,sourceMarker);
+      reflowBlock.getClass().getMethod("AddPathColl",pathColl).invoke(reflowBlock,sourceMarker);
     } catch(Throwable ignored) {
       // A frame or hit-marker failure must never break text reflow.
     }
