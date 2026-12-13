@@ -45,6 +45,16 @@
 
     const/4 v3, 0x0
 
+    .line 254
+    # Try the original-table viewer before normal long-press text selection.
+    # RenderView disables GestureDetector's built-in long-press; this Handler
+    # is the actual delayed long-press path used by the app.
+    iget-object v0, p0, Lcom/cerience/reader/app/RenderView$2;->this$0:Lcom/cerience/reader/app/RenderView;
+    iget-object v1, p1, Landroid/os/Message;->obj:Ljava/lang/Object;
+    invoke-static {v0, v1}, Lcom/cerience/reader/app/TableReflowViewer;->show(Ljava/lang/Object;Ljava/lang/Object;)Z
+    move-result v0
+    if-nez v0, :table_viewer_shown
+
     .line 255
     iget-object v0, p0, Lcom/cerience/reader/app/RenderView$2;->this$0:Lcom/cerience/reader/app/RenderView;
 
@@ -169,6 +179,9 @@
     .end local v9    # "e":Landroid/view/MotionEvent;
     :cond_0
     :goto_0
+    return-void
+
+    :table_viewer_shown
     return-void
 
     .line 279
