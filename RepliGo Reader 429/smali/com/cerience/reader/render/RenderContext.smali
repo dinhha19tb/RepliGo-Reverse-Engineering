@@ -4985,6 +4985,54 @@
     .end local v9    # "textLineNumber":I
     .end local v28    # "en2":Ljava/util/Enumeration;, "Ljava/util/Enumeration<Ljava/lang/Object;>;"
     :cond_4
+    # Text blocks normally create line locations only for ReflowTextLineObj.
+    # Add graphic line locations when a text block also contains PathColl
+    # overlays, so the existing type-1 render pass actually draws table edges.
+    move-object/from16 v10, v33
+    iget v11, v10, Lcom/cerience/reader/blocker/ReflowBlockObj;->type:I
+    const/4 v12, 0x1
+    if-ne v11, v12, :goto_4
+    iget-object v10, v10, Lcom/cerience/reader/blocker/ReflowBlockObj;->objs:Ljava/util/Vector;
+    invoke-virtual {v10}, Ljava/util/Vector;->elements()Ljava/util/Enumeration;
+    move-result-object v10
+
+    :table_frame_scan
+    invoke-interface {v10}, Ljava/util/Enumeration;->hasMoreElements()Z
+    move-result v11
+    if-eqz v11, :goto_4
+    invoke-interface {v10}, Ljava/util/Enumeration;->nextElement()Ljava/lang/Object;
+    move-result-object v11
+    instance-of v11, v11, Lcom/cerience/reader/blocker/PathColl;
+    if-eqz v11, :table_frame_scan
+
+    # Found at least one path: make 20px-high render slices across this block.
+    iget v11, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yEnd:I
+    iget v12, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
+    sub-int/2addr v11, v12
+    add-int/lit8 v11, v11, 0x13
+    div-int/lit8 v18, v11, 0x14
+    iget v19, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
+    const/4 v17, 0x0
+
+    :table_frame_line_loop
+    move/from16 v11, v17
+    move/from16 v12, v18
+    if-ge v11, v12, :goto_4
+    new-instance v10, Lcom/cerience/reader/render/LineLocation;
+    iget v11, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->xBegin:I
+    move/from16 v12, v19
+    iget v13, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->xEnd:I
+    add-int/lit8 v14, v19, 0x14
+    const/4 v15, 0x1
+    move/from16 v16, v8
+    move/from16 v17, v17
+    invoke-direct/range {v10 .. v17}, Lcom/cerience/reader/render/LineLocation;-><init>(IIIIIII)V
+    iget-object v11, p0, Lcom/cerience/reader/render/RenderContext;->lineLocs:Ljava/util/Vector;
+    invoke-virtual {v11, v10}, Ljava/util/Vector;->addElement(Ljava/lang/Object;)V
+    add-int/lit8 v19, v19, 0x14
+    add-int/lit8 v17, v17, 0x1
+    goto :table_frame_line_loop
+
     :goto_4
     add-int/lit8 v8, v8, 0x1
 

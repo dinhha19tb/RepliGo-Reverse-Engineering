@@ -134,9 +134,8 @@ public final class TableReflowBuilder {
           addLine.invoke(cell,newLine);
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
-          // BlockObj has no tableReflowMarker field in the original APK.
-          // Keep the marker beside the source bounds instead of reflecting a
-          // nonexistent field (the old code silently swallowed that failure).
+          // Keep the source marker in side metadata keyed by this synthetic
+          // cell; do not overwrite the original table's marker or coordinates.
           SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
               emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
               -Math.max(1,tableMarker)});

@@ -120,25 +120,6 @@ public final class TableReflowViewer {
     }
   }
 
-  private static Integer findMarkerBySource(Vector blocks,int x,int y) throws Exception {
-    for(int i=blocks.size()-1;i>=0;i--) {
-      Object block=blocks.elementAt(i);
-      Vector objs=(Vector)field(block,"objs");
-      if(objs==null) continue;
-      for(int j=0;j<objs.size();j++) {
-        Object obj=objs.elementAt(j);
-        if(!isPathColl(obj)) continue;
-        int area=number(field(obj,"area"));
-        if(area>=0) continue;
-        int left=number(field(obj,"xBegin")), right=number(field(obj,"xEnd"));
-        int top=number(field(obj,"yBegin")), bottom=number(field(obj,"yEnd"));
-        if(x>=left && x<=right && y>=top && y<=bottom)
-          return Integer.valueOf(area);
-      }
-    }
-    return null;
-  }
-
   private static Integer findMarker(Vector blocks, int x, int y) throws Exception {
     for (int i = blocks.size()-1; i >= 0; i--) {
       Object block = blocks.elementAt(i);
