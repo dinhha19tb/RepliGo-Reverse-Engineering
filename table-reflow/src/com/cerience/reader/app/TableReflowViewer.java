@@ -37,42 +37,49 @@ public final class TableReflowViewer {
       float sy = ((Number)call(event, "getY", new Class<?>[0])).floatValue();
       ClassLoader cl = view.getClass().getClassLoader();
 
-      // RenderView's normal page hit-test uses the original-page layout.
-      // In Reflow that layout can point at a different page (or no page),
-      // even though the active RenderState already identifies the page being
-      // displayed. The native long-press selector uses this same pageNum.
-      int page = number(field(state, "pageNum"));
-      if (page <= 0) {
-        Object rc = field(state, "rc");
-        if (rc != null) {
+      // Try both page sources. pageNum is the active Reflow page, while
+      // getPageFromPoint() is the legacy hit-test used by build #34. Depending
+      // on scroll position and the original-page layout, either can be stale.
+      int activePage = number(field(state, "pageNum"));
+      Object rc = field(state, "rc");
+      int pointPage = 0;
+      if (rc != null) {
+        try {
           Class<?> xyPoint = Class.forName("com.cerience.reader.render.XYPoint", true, cl);
           Object screenPoint = xyPoint.getConstructor(int.class, int.class)
               .newInstance(Math.round(sx), Math.round(sy));
-          page = ((Number)call(rc, "getPageFromPoint",
+          pointPage = ((Number)call(rc, "getPageFromPoint",
               new Class<?>[]{xyPoint}, screenPoint)).intValue();
+        } catch (Throwable ignored) {}
+      }
+
+      int[] candidates = new int[]{activePage, pointPage};
+      int page = 0, reflowX = 0, reflowY = 0;
+      Vector blocks = null;
+      int[] hit = null;
+      for (int candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+        int candidatePage = candidates[candidateIndex];
+        if (candidatePage <= 0 || (candidateIndex == 1 && candidatePage == candidates[0])) continue;
+        Object pagePoint = call(view, "getPagePoint",
+            new Class<?>[]{int.class, float.class, float.class}, candidatePage, sx, sy);
+        if (pagePoint == null) continue;
+        int candidateX = number(field(pagePoint, "x"));
+        int candidateY = number(field(pagePoint, "y"));
+        Vector candidateBlocks = (Vector)call(pdf, "getReflowBlocks",
+            new Class<?>[]{int.class}, candidatePage);
+        if (candidateBlocks == null || candidateBlocks.isEmpty()) continue;
+        int[] candidateHit = findMarker(candidateBlocks, candidateX, candidateY);
+        if (candidateHit != null) {
+          page = candidatePage;
+          reflowX = candidateX;
+          reflowY = candidateY;
+          blocks = candidateBlocks;
+          hit = candidateHit;
+          break;
         }
+        logMiss(candidatePage, candidateX, candidateY, candidateBlocks);
       }
-      if (page <= 0) return fallback(view, event);
-
-      // getPagePoint() is already in the active Reflow coordinate system.
-      Object pagePoint = call(view, "getPagePoint",
-          new Class<?>[]{int.class, float.class, float.class}, page, sx, sy);
-      if (pagePoint == null) return fallback(view, event);
-      int reflowX = number(field(pagePoint, "x"));
-      int reflowY = number(field(pagePoint, "y"));
-
-      Vector blocks = (Vector)call(pdf, "getReflowBlocks", new Class<?>[]{int.class}, page);
-      if (blocks == null || blocks.isEmpty()) return fallback(view, event);
-
-      // Each synthetic text cell carries the shared negative source-table marker.
-      // Resolve that marker to the original type-3 table block immediately above
-      // the synthetic cells, rather than mapping source-PDF coordinates onto the
-      // already reflowed bitmap (which can crop just one generated cell).
-      int[] hit = findMarker(blocks, reflowX, reflowY);
-      if (hit == null) {
-        logMiss(page, reflowX, reflowY, blocks);
-        return fallback(view, event);
-      }
+      if (hit == null) return fallback(view, event);
       tableHit = true;
 
       // The marker PathColl itself stores the original PDF-space rectangle.
@@ -185,36 +192,62 @@ public final class TableReflowViewer {
       Object block = blocks.elementAt(i);
       Vector objs = (Vector)field(block, "objs");
       if (objs == null || objs.isEmpty()) continue;
+
       int marker = 0;
       Object sourceMarker = null;
+      int frameLeft = Integer.MAX_VALUE, frameTop = Integer.MAX_VALUE;
+      int frameRight = Integer.MIN_VALUE, frameBottom = Integer.MIN_VALUE;
       for (int j = 0; j < objs.size(); j++) {
         Object obj = objs.elementAt(j);
-        if (isPathColl(obj)) {
-          int area = number(field(obj, "area"));
-          if (area < 0) { marker = area; sourceMarker = obj; }
+        if (!isPathColl(obj)) continue;
+        int area = number(field(obj, "area"));
+        if (area < 0) {
+          marker = area;
+          sourceMarker = obj;
+          continue;
+        }
+
+        // Restore build #34's positive PathColl hit area. In newer builders
+        // these paths may live on a separate frame block instead of the text
+        // block, so inspect every marked block rather than assuming adjacency.
+        int l = number(field(obj, "xBegin"));
+        int t = number(field(obj, "yBegin"));
+        int r = number(field(obj, "xEnd"));
+        int b = number(field(obj, "yEnd"));
+        if (r > l && b > t) {
+          frameLeft = Math.min(frameLeft, l);
+          frameTop = Math.min(frameTop, t);
+          frameRight = Math.max(frameRight, r);
+          frameBottom = Math.max(frameBottom, b);
         }
       }
       if (marker >= 0 || sourceMarker == null) continue;
 
-      boolean inText = x >= number(field(block, "xBegin"))
+      boolean inFrame = frameLeft < frameRight && frameTop < frameBottom
+          && x >= frameLeft && x < frameRight && y >= frameTop && y < frameBottom;
+      boolean inBlock = x >= number(field(block, "xBegin"))
           && x < number(field(block, "xEnd"))
           && y >= number(field(block, "yBegin"))
           && y < number(field(block, "yEnd"));
-      boolean inFrame = false;
-      if (i + 1 < blocks.size()) {
+
+      // Compatibility with intermediate builds that kept a separate type-3
+      // frame as the next block but did not yet copy the source marker to it.
+      boolean inSiblingFrame = false;
+      if (!inFrame && !inBlock && i + 1 < blocks.size()) {
         Object sibling = blocks.elementAt(i + 1);
         if (number(field(sibling, "type")) == 3) {
           int l = number(field(sibling, "xBegin"));
           int t = number(field(sibling, "yBegin"));
           int r = number(field(sibling, "xEnd"));
           int b = number(field(sibling, "yEnd"));
-          inFrame = r > l && b > t && x >= l && x < r && y >= t && y < b;
+          inSiblingFrame = r > l && b > t && x >= l && x < r && y >= t && y < b;
         }
       }
-      if (inText || inFrame) {
+
+      if (inFrame || inBlock || inSiblingFrame) {
         return new int[]{marker, i,
-            number(field(sourceMarker,"xBegin")), number(field(sourceMarker,"yBegin")),
-            number(field(sourceMarker,"xEnd")), number(field(sourceMarker,"yEnd"))};
+            number(field(sourceMarker, "xBegin")), number(field(sourceMarker, "yBegin")),
+            number(field(sourceMarker, "xEnd")), number(field(sourceMarker, "yEnd"))};
       }
     }
     return null;
