@@ -2,6 +2,8 @@ package com.cerience.reader.app;
 
 import java.lang.reflect.*;
 import java.util.Vector;
+import java.util.Collections;
+import java.util.WeakHashMap;
 
 /**
  * Long-press bridge for cell-split tables.
@@ -11,9 +13,19 @@ import java.util.Vector;
  * independently compilable by the lightweight CI javac step.
  */
 public final class TableReflowViewer {
+  // A long-press may be delivered through more than one platform path.
+  // Keep the MotionEvent identity briefly (weakly) so one gesture can only
+  // create one dialog.
+  private static final java.util.Map<Object, Boolean> SHOWN_EVENTS =
+      Collections.synchronizedMap(new WeakHashMap<Object, Boolean>());
   private TableReflowViewer() {}
 
   public static boolean show(Object view, Object event) {
+    if (view == null || event == null) return false;
+    synchronized (SHOWN_EVENTS) {
+      if (SHOWN_EVENTS.containsKey(event)) return true;
+      SHOWN_EVENTS.put(event, Boolean.TRUE);
+    }
     try {
       Object state = call(view, "getRenderState", new Class<?>[0]);
       if (state == null) return fallback(view, event);
@@ -71,6 +83,11 @@ public final class TableReflowViewer {
       if (left >= right || top >= bottom) return fallback(view, event);
 
       Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
+      // getPageBitmap() only returns a cached preview or the renderer's
+      // currently reused page bitmap. It is commonly null while Reflow is
+      // active, although RenderContext still owns the bitmap being displayed.
+      // Reuse that bitmap rather than abandoning a valid table hit.
+      if (pageBitmap == null) pageBitmap = field(rc, "bm");
       if (pageBitmap == null) return fallback(view, event);
 
       // Convert all four source-page corners through the PDF's page CTM.
@@ -108,6 +125,7 @@ public final class TableReflowViewer {
       showViewer.invoke(null, context, crop, 3);
       return true;
     } catch (Throwable failure) {
+      synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
       logFailure("Table Reflow viewer failed", failure);
       return fallback(view, event);
     }
