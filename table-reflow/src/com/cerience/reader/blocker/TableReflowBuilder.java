@@ -132,9 +132,12 @@ public final class TableReflowBuilder {
           addLine.invoke(cell,newLine);
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
-          markCell(cell, tableMarker);
+          // BlockObj has no tableReflowMarker field in the original APK.
+          // Keep the marker beside the source bounds instead of reflecting a
+          // nonexistent field (the old code silently swallowed that failure).
           SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
-              emittedCells==0?1:0,emittedCells==totalCells-1?1:0});
+              emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
+              -Math.max(1,tableMarker)});
           out.addElement(cell);
           emittedCells++;
         }
@@ -145,14 +148,6 @@ public final class TableReflowBuilder {
   }
 
 
-  private static void markCell(Object cell,int tableMarker) {
-    try {
-      f(cell,"tableReflowMarker").setInt(cell,-Math.max(1,tableMarker));
-    } catch(Throwable ignored) {
-      // Marker metadata is optional; do not disrupt text reflow.
-    }
-  }
-
   /**
    * Draw a single outside rectangle around the complete stacked table and
    * full-width horizontal separators between its cells. The invisible marker
@@ -160,7 +155,11 @@ public final class TableReflowBuilder {
    */
   public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
     try {
-      int marker=f(sourceBlock,"tableReflowMarker").getInt(sourceBlock);
+      // The original APK's BlockObj has no tableReflowMarker field.
+      // The marker is stored with the original source bounds in our weak map.
+      int[] source=SOURCE_BOUNDS.get(sourceBlock);
+      if(source==null || source.length<7) return;
+      int marker=source[6];
       if(marker>=0) return;
 
       Vector objs=(Vector)f(reflowBlock,"objs").get(reflowBlock);
@@ -175,9 +174,6 @@ public final class TableReflowBuilder {
       }
       if(firstLine==null) return;
 
-      int[] source=SOURCE_BOUNDS.get(sourceBlock);
-      if(source==null) source=new int[]{n(sourceBlock,"xBegin"),n(sourceBlock,"yBegin"),
-          n(sourceBlock,"xEnd"),n(sourceBlock,"yEnd"),0,0};
       int numerator=Math.max(1,n(reflowBlock,"scaleNumerator"));
       int denominator=Math.max(1,n(reflowBlock,"scaleDenominator"));
       float scale=(float)numerator/(float)denominator;

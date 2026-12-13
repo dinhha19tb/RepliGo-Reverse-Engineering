@@ -28,6 +28,14 @@ public final class TableReflowBuilderTest {
       check(expected[i].equals(read(ln)),"cell "+i+" order/text mismatch: "+read(ln));
     }
     check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
+    try {
+      java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
+      boundsField.setAccessible(true);
+      java.util.Map bounds=(java.util.Map)boundsField.get(null);
+      int[] markerBounds=(int[])bounds.get(out.elementAt(0));
+      check(markerBounds!=null && markerBounds.length>=7,"table marker metadata missing");
+      check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
+    } catch (Exception e) { throw new AssertionError("could not inspect source marker metadata",e); }
   }
   private static void testFallback(){
     Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
