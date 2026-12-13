@@ -54,8 +54,9 @@ jobs:
             table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p output/helper-dex
-          "$BT/d8" --min-api 23 --output output/helper-dex \
-            output/helper-classes/com/cerience/reader/blocker/TableReflowBuilder.class
+          mapfile -d '' CLASS_FILES < <(find output/helper-classes -type f -name '*.class' -print0)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BT/d8" --min-api 23 --output output/helper-dex "${CLASS_FILES[@]}"
           cp output/helper-dex/classes.dex output/classes2.dex
           (cd output && zip -q RepliGo-Reader-4.2.9-table-reflow-unsigned.apk classes2.dex)
 
