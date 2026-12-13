@@ -35,30 +35,22 @@ public final class TableReflowViewer {
       int page = ((Number)call(rc, "getPageFromPoint", new Class<?>[]{xyPoint}, screenPoint)).intValue();
       if (page <= 0) return fallback(view, event);
 
-      // getPagePoint converts screen coordinates to original PDF page coordinates.
+      // RenderView.getPagePoint() uses the current page matrix. In Reflow
+      // mode that matrix is already the Reflow layout transform, so the
+      // returned point matches ReflowBlockObj bounds. Do not apply
+      // CpdfRender.getReflowPoint() a second time.
       Object pagePoint = call(view, "getPagePoint",
           new Class<?>[]{int.class, float.class, float.class}, page, sx, sy);
       if (pagePoint == null) return fallback(view, event);
-      int pageX = number(field(pagePoint, "x"));
-      int pageY = number(field(pagePoint, "y"));
-
-      // ReflowBlockObj bounds are in reflow coordinates, not PDF page coordinates.
-      // Convert before searching the cell marker; comparing these coordinate
-      // spaces directly made every long-press miss the table.
-      Object reflowPoint = call(pdf, "getReflowPoint",
-          new Class<?>[]{int.class, int.class, int.class}, pageX, pageY, page);
-      if (reflowPoint == null) return fallback(view, event);
-      int px = number(field(reflowPoint, "x"));
-      int py = number(field(reflowPoint, "y"));
+      int reflowX = number(field(pagePoint, "x"));
+      int reflowY = number(field(pagePoint, "y"));
 
       Vector blocks = (Vector)call(pdf, "getReflowBlocks", new Class<?>[]{int.class}, page);
       if (blocks == null || blocks.isEmpty()) return fallback(view, event);
 
-      // The invisible marker stores original PDF-page coordinates. Test
-      // those first so the viewer does not depend on the page-to-reflow
-      // transform being invertible for synthetic stacked table cells.
-      Integer marker = findMarkerBySource(blocks, pageX, pageY);
-      if (marker == null) marker = findMarker(blocks, px, py);
+      // The containing block is hit-tested in Reflow coordinates. Its marker
+      // PathColl separately retains the original PDF rectangle for cropping.
+      Integer marker = findMarker(blocks, reflowX, reflowY);
       if (marker == null) return fallback(view, event);
 
       int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
