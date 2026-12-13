@@ -17345,7 +17345,7 @@
 .end method
 
 .method public makeReflowBlocks(IIIIIII)I
-    .locals 97
+    .locals 98
     .param p1, "widthA"    # I
     .param p2, "heightA"    # I
     .param p3, "marginA"    # I
@@ -17466,11 +17466,11 @@
     aput v8, v90, v6
 
     .line 1868
-    move-object/from16 v0, p0
+    invoke-static/range {p0 .. p0}, Lcom/cerience/reader/blocker/TableReflowBuilder;->prepare(Ljava/lang/Object;)Ljava/util/Vector;
 
-    iget-object v6, v0, Lcom/cerience/reader/blocker/Blocker;->blocks:Ljava/util/Vector;
+    move-result-object v97
 
-    invoke-virtual {v6}, Ljava/util/Vector;->elements()Ljava/util/Enumeration;
+    invoke-virtual/range {v97 .. v97}, Ljava/util/Vector;->elements()Ljava/util/Enumeration;
 
     move-result-object v52
 
