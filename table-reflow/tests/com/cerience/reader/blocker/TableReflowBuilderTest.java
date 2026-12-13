@@ -33,6 +33,11 @@ public final class TableReflowBuilderTest {
     int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
     check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
     check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
+    int[] narrow=TableReflowBuilder.computeFrameBounds(1,0,20,24);
+    check(narrow[0]==11 && narrow[2]==13,"narrow viewport frame must stay inside the viewport");
+    check(narrow[1]==0 && narrow[3]>narrow[1],"frame must have a visible non-negative height");
+    int[] tiny=TableReflowBuilder.computeFrameBounds(0,0,8,1);
+    check(tiny[0]==0 && tiny[2]==2,"degenerate viewport must still produce valid non-zero width");
     check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top");
     check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
     try {
