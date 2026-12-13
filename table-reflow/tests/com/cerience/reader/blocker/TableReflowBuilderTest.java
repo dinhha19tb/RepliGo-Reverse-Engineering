@@ -31,6 +31,8 @@ public final class TableReflowBuilderTest {
     int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
     check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
     check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
+    check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top");
+    check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
     try {
       java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
       boundsField.setAccessible(true);

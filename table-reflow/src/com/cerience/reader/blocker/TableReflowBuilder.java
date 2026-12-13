@@ -8,6 +8,8 @@ public final class TableReflowBuilder {
   private static final String P = "com.cerience.reader.blocker.";
   private static final Map<Object,int[]> SOURCE_BOUNDS =
       Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
+  private static final Map<Object,Map<Integer,Integer>> TABLE_BOTTOMS =
+      Collections.synchronizedMap(new WeakHashMap<Object,Map<Integer,Integer>>());
   private TableReflowBuilder() {}
 
   public static Vector prepare(Object owner) {
@@ -153,7 +155,7 @@ public final class TableReflowBuilder {
    * full-width horizontal separators between its cells. The invisible marker
    * retains the original PDF crop bounds for the long-press viewer.
    */
-  public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin,int pageWidth) {
+  public static void addReflowFrame(Object owner,Object reflowBlock,Object sourceBlock,int margin,int pageWidth) {
     try {
       // The original APK's BlockObj has no tableReflowMarker field.
       // The marker is stored with the original source bounds in our weak map.
@@ -183,21 +185,36 @@ public final class TableReflowBuilder {
           margin,pageWidth);
       int left=frame[0], top=frame[1], right=frame[2], bottom=frame[3];
       int layer=n(sourceBlock,"layer");
+      int verticalTop=top;
+      Map<Integer,Integer> tableBottoms=TABLE_BOTTOMS.get(owner);
+      if(tableBottoms==null) {
+        tableBottoms=Collections.synchronizedMap(new HashMap<Integer,Integer>());
+        TABLE_BOTTOMS.put(owner,tableBottoms);
+      }
+      Integer previous=tableBottoms.get(Integer.valueOf(marker));
+      verticalTop=frameVerticalTop(source[4]==1,top,
+          previous==null?-1:previous.intValue());
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
       Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
       int color=0xff444444;
 
-      // The two vertical edges are repeated per cell and join into one
-      // continuous outer rectangle in the stacked one-column layout.
-      addPath.invoke(reflowBlock,makePathColl(left,top,left+2,bottom,layer,color,cl));
-      addPath.invoke(reflowBlock,makePathColl(right-2,top,right,bottom,layer,color,cl));
+      // Extend the two side edges from the preceding cell's separator to
+      // this cell's bottom. This joins every segment into one uninterrupted
+      // outside rectangle even when the reflow text leaves vertical gaps.
+      addPath.invoke(reflowBlock,makePathColl(left,verticalTop,left+2,bottom,layer,color,cl));
+      addPath.invoke(reflowBlock,makePathColl(right-2,verticalTop,right,bottom,layer,color,cl));
 
-      // Every cell contributes a full-width bottom separator. The last one
-      // is also the bottom edge of the outside rectangle.
+      // One full-width horizontal divider after each cell; first cell also
+      // supplies the top edge and last cell supplies the bottom edge.
       addPath.invoke(reflowBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
-      if(source.length>4 && source[4]==1)
+      if(source[4]==1)
         addPath.invoke(reflowBlock,makePathColl(left,top,right,top+2,layer,color,cl));
+      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(bottom));
+      if(source[5]==1) {
+        tableBottoms.remove(Integer.valueOf(marker));
+        if(tableBottoms.isEmpty()) TABLE_BOTTOMS.remove(owner);
+      }
 
       // Marker coordinates deliberately remain in original PDF page space.
       Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
@@ -206,6 +223,10 @@ public final class TableReflowBuilder {
     } catch(Throwable ignored) {
       // A frame or hit-marker failure must never break text reflow.
     }
+  }
+
+  static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
+    return firstCell || previousBottom<0 ? currentTop : previousBottom;
   }
 
   static int[] computeFrameBounds(int reflowTop,int reflowBottom,int margin,int pageWidth) {
@@ -247,11 +268,15 @@ public final class TableReflowBuilder {
     Object path=pathClass.getDeclaredConstructor().newInstance();
     boolean visible=color!=0;
     if(visible) {
-      pathClass.getMethod("moveTo",float.class,float.class).invoke(path,(float)left,(float)top);
-      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)top);
-      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)bottom);
-      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)left,(float)bottom);
-      pathClass.getMethod("close").invoke(path);
+      if(right-left<=2) {
+        float x=(left+right)*0.5f;
+        pathClass.getMethod("moveTo",float.class,float.class).invoke(path,x,(float)top);
+        pathClass.getMethod("lineTo",float.class,float.class).invoke(path,x,(float)bottom);
+      } else if(bottom-top<=2) {
+        float y=(top+bottom)*0.5f;
+        pathClass.getMethod("moveTo",float.class,float.class).invoke(path,(float)left,y);
+        pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,y);
+      }
     }
     Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
     Object bbox=rectClass.getConstructor(int.class,int.class,int.class,int.class)
