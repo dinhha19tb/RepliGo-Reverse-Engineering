@@ -30,17 +30,28 @@ public final class TableReflowViewer {
     try {
       Object state = call(view, "getRenderState", new Class<?>[0]);
       if (state == null) return fallback(view, event);
-      Object rc = field(state, "rc");
       Object pdf = field(state, "pdfRender");
-      if (rc == null || pdf == null) return fallback(view, event);
+      if (pdf == null) return fallback(view, event);
 
       float sx = ((Number)call(event, "getX", new Class<?>[0])).floatValue();
       float sy = ((Number)call(event, "getY", new Class<?>[0])).floatValue();
       ClassLoader cl = view.getClass().getClassLoader();
-      Class<?> xyPoint = Class.forName("com.cerience.reader.render.XYPoint", true, cl);
-      Object screenPoint = xyPoint.getConstructor(int.class, int.class)
-          .newInstance(Math.round(sx), Math.round(sy));
-      int page = ((Number)call(rc, "getPageFromPoint", new Class<?>[]{xyPoint}, screenPoint)).intValue();
+
+      // RenderView's normal page hit-test uses the original-page layout.
+      // In Reflow that layout can point at a different page (or no page),
+      // even though the active RenderState already identifies the page being
+      // displayed. The native long-press selector uses this same pageNum.
+      int page = number(field(state, "pageNum"));
+      if (page <= 0) {
+        Object rc = field(state, "rc");
+        if (rc != null) {
+          Class<?> xyPoint = Class.forName("com.cerience.reader.render.XYPoint", true, cl);
+          Object screenPoint = xyPoint.getConstructor(int.class, int.class)
+              .newInstance(Math.round(sx), Math.round(sy));
+          page = ((Number)call(rc, "getPageFromPoint",
+              new Class<?>[]{xyPoint}, screenPoint)).intValue();
+        }
+      }
       if (page <= 0) return fallback(view, event);
 
       // getPagePoint() is already in the active Reflow coordinate system.
@@ -58,7 +69,10 @@ public final class TableReflowViewer {
       // the synthetic cells, rather than mapping source-PDF coordinates onto the
       // already reflowed bitmap (which can crop just one generated cell).
       int[] hit = findMarker(blocks, reflowX, reflowY);
-      if (hit == null) return fallback(view, event);
+      if (hit == null) {
+        logMiss(page, reflowX, reflowY, blocks);
+        return fallback(view, event);
+      }
       tableHit = true;
 
       // The marker PathColl itself stores the original PDF-space rectangle.
@@ -108,6 +122,37 @@ public final class TableReflowViewer {
       // that path selects the adjacent synthetic frame and shows one cell.
       return tableHit ? false : fallback(view, event);
     }
+  }
+
+  private static void logMiss(int page, int x, int y, Vector blocks) {
+    try {
+      StringBuilder details = new StringBuilder();
+      details.append("page=").append(page).append(" point=").append(x).append(',').append(y)
+          .append(" blocks=").append(blocks == null ? -1 : blocks.size());
+      if (blocks != null) {
+        int shown = 0;
+        for (int i = blocks.size()-1; i >= 0 && shown < 12; i--) {
+          Object block = blocks.elementAt(i);
+          Vector objs = (Vector)field(block, "objs");
+          boolean marked = false;
+          if (objs != null) for (int j=0;j<objs.size();j++) {
+            Object obj=objs.elementAt(j);
+            if (isPathColl(obj) && number(field(obj,"area")) < 0) { marked=true; break; }
+          }
+          if (marked) {
+            details.append(" [").append(i).append(":")
+                .append(number(field(block,"type"))).append(' ')
+                .append(number(field(block,"xBegin"))).append(',')
+                .append(number(field(block,"yBegin"))).append('-')
+                .append(number(field(block,"xEnd"))).append(',')
+                .append(number(field(block,"yEnd"))).append(']');
+            shown++;
+          }
+        }
+      }
+      Class.forName("android.util.Log").getMethod("d", String.class, String.class)
+          .invoke(null, "TableReflowViewer", details.toString());
+    } catch (Throwable ignored) {}
   }
 
   private static void logFailure(String message, Throwable failure) {
