@@ -15,7 +15,7 @@ public final class TableReflowBuilder {
       for (int i = 0; i < src.size(); i++) {
         Object b = src.elementAt(i);
         if (n(b, "type") == 3) {
-          Vector cells = split(b, owner.getClass().getClassLoader());
+          Vector cells = split(b, owner.getClass().getClassLoader(), i + 1);
           if (cells == null || cells.isEmpty()) out.addElement(b);
           else for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
         } else out.addElement(b);
@@ -27,7 +27,7 @@ public final class TableReflowBuilder {
     }
   }
 
-  private static Vector split(Object table, ClassLoader cl) throws Exception {
+  private static Vector split(Object table, ClassLoader cl, int tableMarker) throws Exception {
     Vector objects = (Vector) f(table, "objs").get(table);
     List<Object> lines = new ArrayList<Object>();
     List<Integer> vx = new ArrayList<Integer>(), hy = new ArrayList<Integer>();
@@ -117,10 +117,49 @@ public final class TableReflowBuilder {
           for (Object w:ws) addWord.invoke(newLine,w);
           addLine.invoke(cell,newLine);
         }
-        if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) out.addElement(cell);
+        if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
+          addCellFrame(cell, left, top, right, bottom, n(table,"layer"), tableMarker, cl);
+          out.addElement(cell);
+        }
       }
     }
     return out.isEmpty()?null:out;
+  }
+
+
+  /**
+   * Add a thin stroked rectangle to the cell's normal Reflow object stream.
+   * PathColl.area is a negative, per-source-table marker consumed only by
+   * TableReflowViewer; the actual path remains an ordinary renderable path.
+   */
+  private static void addCellFrame(Object cell,int left,int top,int right,int bottom,
+                                   int layer,int tableMarker,ClassLoader cl) {
+    try {
+      Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
+      Object path=pathClass.getDeclaredConstructor().newInstance();
+      pathClass.getMethod("moveTo",float.class,float.class).invoke(path,(float)left,(float)top);
+      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)top);
+      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,(float)bottom);
+      pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)left,(float)bottom);
+      pathClass.getMethod("close").invoke(path);
+
+      Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+      Object bbox=rectClass.getConstructor(int.class,int.class,int.class,int.class)
+          .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+      Class<?> pathArrayClass=Array.newInstance(pathClass,0).getClass();
+      Class<?> pathObjClass=Class.forName("com.cerience.reader.render.PathObj",true,cl);
+      Constructor<?> pathCtor=pathObjClass.getConstructor(rectClass,int.class,float.class,
+          pathClass,int.class,int.class,rectClass,pathArrayClass,Vector.class);
+      Object pathObj=pathCtor.newInstance(bbox,0xff777777,1.25f,path,2,5,null,null,null);
+
+      Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
+      Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
+      Object pathColl=collCtor.newInstance(pathObj,false,false,layer);
+      f(pathColl,"area").setInt(pathColl,-Math.max(1,tableMarker));
+      ((Vector)f(cell,"objs").get(cell)).addElement(pathColl);
+    } catch (Throwable ignored) {
+      // Keep table text reflow functional if a device lacks path support.
+    }
   }
 
   private static Object copyWord(Object w,ClassLoader cl) throws Exception {
