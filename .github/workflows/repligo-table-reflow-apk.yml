@@ -51,7 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           javac -source 8 -target 8 -d output/helper-classes \
-            table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java
+            table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-reflow/src/com/cerience/reader/app/TableReflowViewer.java
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p output/helper-dex
           mapfile -d '' CLASS_FILES < <(find output/helper-classes -type f -name '*.class' -print0)
