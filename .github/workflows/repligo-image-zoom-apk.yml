@@ -1,4 +1,5 @@
 name: Build RepliGo table-zoom APK
+# Rebuilds the current table-zoom branch state, including toolbar spacing fixes.
 
 on:
   push:
