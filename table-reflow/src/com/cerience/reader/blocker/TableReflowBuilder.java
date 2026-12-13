@@ -118,7 +118,7 @@ public final class TableReflowBuilder {
           addLine.invoke(cell,newLine);
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
-          addCellFrame(cell, left, top, right, bottom, n(table,"layer"), tableMarker, cl);
+          markCell(cell, tableMarker);
           out.addElement(cell);
         }
       }
@@ -132,33 +132,26 @@ public final class TableReflowBuilder {
    * PathColl.area is a negative, per-source-table marker consumed only by
    * TableReflowViewer; the actual path remains an ordinary renderable path.
    */
-  private static void addCellFrame(Object cell,int left,int top,int right,int bottom,
-                                   int layer,int tableMarker,ClassLoader cl) {
+  private static void markCell(Object cell,int tableMarker) {
     try {
-      Object marker = makePathColl(left,top,right,bottom,layer,0,cl);
-      f(marker,"area").setInt(marker,-Math.max(1,tableMarker));
-      ((Vector)f(cell,"objs").get(cell)).addElement(marker);
-    } catch (Throwable ignored) {
-      // Keep table text reflow functional if a device lacks path support.
+      f(cell,"tableReflowMarker").setInt(cell,-Math.max(1,tableMarker));
+    } catch(Throwable ignored) {
+      // The source marker is optional; text reflow remains unaffected.
     }
   }
 
   /**
-   * Called by Blocker.makeReflowBlocks after the cell's text has been laid out.
-   * The visible frame is created in reflow coordinates, while a transparent
-   * marker retains the original PDF cell rectangle for the long-press viewer.
+   * Called after the text lines have been laid out. Draw the visible border in
+   * output coordinates, and add a transparent source-coordinate marker for
+   * the original-table long-press viewer.
    */
   public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
     try {
-      Vector src=(Vector)f(sourceBlock,"objs").get(sourceBlock);
-      Object marker=null;
-      for(int i=0;i<src.size();i++) {
-        Object o=src.elementAt(i);
-        if(o.getClass().getName().equals(P+"PathColl") && n(o,"area")<0) {
-          marker=o; break;
-        }
-      }
-      if(marker==null) return;
+      int marker=f(sourceBlock,"tableReflowMarker").getInt(sourceBlock);
+      if(marker>=0) return;
+      int sourceLeft=n(sourceBlock,"xBegin"), sourceTop=n(sourceBlock,"yBegin");
+      int sourceRight=n(sourceBlock,"xEnd"), sourceBottom=n(sourceBlock,"yEnd");
+      int layer=n(sourceBlock,"layer");
 
       int pad=Math.max(2,margin/2);
       int left=n(reflowBlock,"xBegin")-margin;
@@ -168,13 +161,14 @@ public final class TableReflowBuilder {
       if(right<=left || bottom<=top) return;
 
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
-      int layer=n(marker,"layer");
       Object frame=makePathColl(left,top,right,bottom,layer,0xff777777,cl);
-      f(reflowBlock,"objs").get(reflowBlock);
-      Method addPath=reflowBlock.getClass().getMethod("AddPathColl",
-          Class.forName(P+"PathColl",true,cl));
+      Object sourceMarker=makePathColl(sourceLeft,sourceTop,sourceRight,sourceBottom,layer,0,cl);
+      f(sourceMarker,"area").setInt(sourceMarker,marker);
+
+      Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
+      Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
       addPath.invoke(reflowBlock,frame);
-      addPath.invoke(reflowBlock,marker);
+      addPath.invoke(reflowBlock,sourceMarker);
     } catch(Throwable ignored) {
       // A failed decoration must never break the underlying text reflow.
     }
