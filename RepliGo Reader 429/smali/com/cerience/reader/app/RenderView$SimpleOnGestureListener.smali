@@ -1642,11 +1642,14 @@
 .end method
 
 .method public onLongPress(Landroid/view/MotionEvent;)V
-    .locals 0
+    .locals 1
     .param p1, "e"    # Landroid/view/MotionEvent;
 
     .prologue
-    .line 5380
+    # table-zoom: open image/table viewer only after a long press.
+    iget-object v0, p0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
+    invoke-static {v0, p1}, Lcom/cerience/reader/app/BlockZoomDialog;->show(Lcom/cerience/reader/app/RenderView;Landroid/view/MotionEvent;)Z
+    move-result v0
     return-void
 .end method
 
@@ -2143,17 +2146,6 @@
 
     .line 5475
     :cond_6
-    # table-zoom: intercept taps on Reflow image/table blocks before page-edge navigation.
-    move-object/from16 v0, p0
-    iget-object v12, v0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
-    move-object/from16 v0, p1
-    invoke-static {v12, v0}, Lcom/cerience/reader/app/BlockZoomDialog;->show(Lcom/cerience/reader/app/RenderView;Landroid/view/MotionEvent;)Z
-    move-result v12
-    if-eqz v12, :table_zoom_continue
-    const/4 v12, 0x1
-    goto/16 :goto_0
-
-:table_zoom_continue
     invoke-virtual/range {p1 .. p1}, Landroid/view/MotionEvent;->getX()F
 
     move-result v12
