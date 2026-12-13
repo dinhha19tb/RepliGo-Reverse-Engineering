@@ -223,11 +223,17 @@ public final class TableReflowBuilder {
         if(tableBottoms.isEmpty()) TABLE_BOTTOMS.remove(owner);
       }
 
-      // Keep the invisible original-PDF bounds marker with the text cell for
-      // the existing long-press/table-source viewer hit testing.
+      // Store the source-table marker on BOTH the text cell and its graphic
+      // frame. The frame blocks are appended to reflowBlocks by this builder,
+      // not guaranteed to be adjacent to their text cells. The viewer can
+      // therefore hit the complete cell rectangle (including blank padding
+      // and separator lines) without relying on list adjacency.
       Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
       f(sourceMarker,"area").setInt(sourceMarker,marker);
       reflowBlock.getClass().getMethod("AddPathColl",pathColl).invoke(reflowBlock,sourceMarker);
+      Object frameSourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
+      f(frameSourceMarker,"area").setInt(frameSourceMarker,marker);
+      frameBlock.getClass().getMethod("AddPathColl",pathColl).invoke(frameBlock,frameSourceMarker);
 
       // The native text selector reads the original page's CharObj array,
       // not the temporary clones used to build the stacked table cells.
