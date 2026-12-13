@@ -31,10 +31,21 @@ public final class TableReflowViewer {
       int page = ((Number)call(rc, "getPageFromPoint", new Class<?>[]{xyPoint}, screenPoint)).intValue();
       if (page <= 0) return fallback(view, event);
 
+      // getPagePoint converts screen coordinates to original PDF page coordinates.
       Object pagePoint = call(view, "getPagePoint",
           new Class<?>[]{int.class, float.class, float.class}, page, sx, sy);
-      int px = number(field(pagePoint, "x"));
-      int py = number(field(pagePoint, "y"));
+      if (pagePoint == null) return fallback(view, event);
+      int pageX = number(field(pagePoint, "x"));
+      int pageY = number(field(pagePoint, "y"));
+
+      // ReflowBlockObj bounds are in reflow coordinates, not PDF page coordinates.
+      // Convert before searching the cell marker; comparing these coordinate
+      // spaces directly made every long-press miss the table.
+      Object reflowPoint = call(pdf, "getReflowPoint",
+          new Class<?>[]{int.class, int.class, int.class}, pageX, pageY, page);
+      if (reflowPoint == null) return fallback(view, event);
+      int px = number(field(reflowPoint, "x"));
+      int py = number(field(reflowPoint, "y"));
 
       Vector blocks = (Vector)call(pdf, "getReflowBlocks", new Class<?>[]{int.class}, page);
       if (blocks == null || blocks.isEmpty()) return fallback(view, event);
