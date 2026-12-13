@@ -17758,7 +17758,13 @@
     .line 2296
     const/16 v62, 0x0
 
-    .line 2298
+        # Add table-cell frame in reflow coordinates and keep source bounds for viewer.
+    move-object/from16 v0, v78
+    move-object/from16 v1, v46
+    move/from16 v2, p3
+    invoke-static/range {v0 .. v2}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;I)V
+
+.line 2298
     :cond_7
     move-object/from16 v0, v78
 
