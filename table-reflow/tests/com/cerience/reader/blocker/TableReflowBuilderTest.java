@@ -15,19 +15,23 @@ public final class TableReflowBuilderTest {
     table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
-    String[] expected={"STT","Dấu hiệu","Tiêu chuẩn","1","khí phế thũng","giảm thông khí"};
-    check(out.size()==expected.length+1,"original table plus reflow cells expected, got "+out.size());
+    String[] headings={"STT","Dấu hiệu","Tiêu chuẩn"};
+    String[] values={"1","khí phế thũng","giảm thông khí"};
+    check(out.size()==4,"original table plus three labeled reflow cells expected, got "+out.size());
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
-    for(int i=0;i<expected.length;i++){
+    for(int i=0;i<3;i++){
       BlockObj cell=(BlockObj)out.elementAt(i+1); check(cell.type==1,"cell is not text block");
-
       check(cell.xBegin==100 && cell.xEnd==400,"cell "+i+" was not expanded to the single table column");
       check(cell.yBegin>=previousTop,"cell "+i+" is not stacked vertically in reading order");
       check(cell.yEnd>cell.yBegin,"cell "+i+" has invalid vertical bounds");
       previousTop=cell.yEnd;
-      TextLineObj ln=(TextLineObj)cell.objs.elementAt(0);
-      check(expected[i].equals(read(ln)),"cell "+i+" order/text mismatch: "+read(ln));
+      check(cell.objs.size()==2,"cell "+i+" must contain heading followed by data");
+      TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
+      TextLineObj value=(TextLineObj)cell.objs.elementAt(1);
+      check(headings[i].equals(read(heading)),"cell "+i+" heading mismatch: "+read(heading));
+      check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
+      check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
     check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
     int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
@@ -42,7 +46,7 @@ public final class TableReflowBuilderTest {
         "output X/Y coordinate was not inverted through the Reflow transform");
     check(TableReflowBuilder.mapOutputToSource(260,3,2,20)==160,
         "fractional Reflow transform was not inverted correctly");
-    check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top");
+    check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top edge");
     check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
     try {
       java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
@@ -53,7 +57,7 @@ public final class TableReflowBuilderTest {
       check(markerBounds[4]==1,"first reflow cell must start the outer rectangle at its top edge");
       check(markerBounds[5]==0,"first reflow cell must leave the outer rectangle open at the bottom");
       check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
-      int[] lastCellBounds=(int[])bounds.get(out.elementAt(expected.length));
+      int[] lastCellBounds=(int[])bounds.get(out.elementAt(3));
       check(lastCellBounds!=null && lastCellBounds[5]==1,
           "last reflow cell must close the outer rectangle at its bottom edge");
       check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
