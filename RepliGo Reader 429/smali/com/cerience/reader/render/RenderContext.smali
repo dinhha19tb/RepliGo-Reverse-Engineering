@@ -5006,28 +5006,32 @@
     if-eqz v11, :table_frame_scan
 
     # Found at least one path: make 20px-high render slices across this block.
-    iget v11, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yEnd:I
-    iget v12, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
+    move-object/from16 v0, v33
+    iget v11, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->yEnd:I
+    iget v12, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
     sub-int/2addr v11, v12
     add-int/lit8 v11, v11, 0x13
-    div-int/lit8 v18, v11, 0x14
-    iget v19, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
-    const/4 v17, 0x0
+    div-int/lit8 v11, v11, 0x14
+    move/from16 v18, v11
+    iget v11, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->yBegin:I
+    move/from16 v19, v11
+    const/16 v17, 0x0
 
     :table_frame_line_loop
     move/from16 v11, v17
     move/from16 v12, v18
     if-ge v11, v12, :goto_4
     new-instance v10, Lcom/cerience/reader/render/LineLocation;
-    iget v11, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->xBegin:I
+    move-object/from16 v0, v33
+    iget v11, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->xBegin:I
     move/from16 v12, v19
-    iget v13, v33, Lcom/cerience/reader/blocker/ReflowBlockObj;->xEnd:I
+    iget v13, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->xEnd:I
     add-int/lit8 v14, v19, 0x14
     const/4 v15, 0x1
     move/from16 v16, v8
-    move/from16 v17, v17
     invoke-direct/range {v10 .. v17}, Lcom/cerience/reader/render/LineLocation;-><init>(IIIIIII)V
-    iget-object v11, p0, Lcom/cerience/reader/render/RenderContext;->lineLocs:Ljava/util/Vector;
+    move-object/from16 v0, p0
+    iget-object v11, v0, Lcom/cerience/reader/render/RenderContext;->lineLocs:Ljava/util/Vector;
     invoke-virtual {v11, v10}, Ljava/util/Vector;->addElement(Ljava/lang/Object;)V
     add-int/lit8 v19, v19, 0x14
     add-int/lit8 v17, v17, 0x1
