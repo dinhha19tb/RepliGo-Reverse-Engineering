@@ -53,6 +53,7 @@ jobs:
           javac -source 8 -target 8 -d output/helper-classes \
             table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java
           BT="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p output/helper-dex
           "$BT/d8" --min-api 23 --output output/helper-dex \
             output/helper-classes/com/cerience/reader/blocker/TableReflowBuilder.class
           cp output/helper-dex/classes.dex output/classes2.dex
