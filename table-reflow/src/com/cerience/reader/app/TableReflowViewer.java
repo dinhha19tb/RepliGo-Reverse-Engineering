@@ -61,7 +61,7 @@ public final class TableReflowViewer {
       if (hit == null) return fallback(view, event);
       tableHit = true;
 
-      Object originalTable = findOriginalTableBlock(blocks, hit[1]);
+      Object originalTable = findOriginalTableBlock(blocks, hit[0]);
       if (originalTable == null) {
         synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
         return false; // Never fall through to the single-cell graphic-frame viewer.
@@ -175,8 +175,30 @@ public final class TableReflowViewer {
    * so the nearest preceding type-3 block before the first marked cell is the
    * original table displayed above the Reflow table.
    */
-  private static Object findOriginalTableBlock(Vector blocks, int markedCellIndex) throws Exception {
-    for (int i = markedCellIndex - 1; i >= 0; i--) {
+  private static Object findOriginalTableBlock(Vector blocks, int marker) throws Exception {
+    // A press can land on any row. Resolve the FIRST generated cell carrying
+    // this table marker, otherwise a later cell would pick the previous cell's
+    // sibling frame (also type 3) and reopen only that single cell.
+    int firstMarkedIndex = -1;
+    for (int i = 0; i < blocks.size(); i++) {
+      Object block = blocks.elementAt(i);
+      Vector objs = (Vector)field(block, "objs");
+      if (objs == null) continue;
+      boolean hasMarker = false;
+      for (int j = 0; j < objs.size(); j++) {
+        Object obj = objs.elementAt(j);
+        if (isPathColl(obj) && number(field(obj, "area")) == marker) {
+          hasMarker = true;
+          break;
+        }
+      }
+      if (hasMarker) { firstMarkedIndex = i; break; }
+    }
+    if (firstMarkedIndex < 0) return null;
+
+    // The original source table block is preserved immediately before the
+    // generated cells by TableReflowBuilder.prepare().
+    for (int i = firstMarkedIndex - 1; i >= 0; i--) {
       Object candidate = blocks.elementAt(i);
       if (number(field(candidate, "type")) != 3) continue;
       int left = number(field(candidate, "xBegin"));
