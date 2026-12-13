@@ -127,6 +127,14 @@ public final class TableReflowBuilder {
   }
 
 
+  private static void markCell(Object cell,int tableMarker) {
+    try {
+      f(cell,"tableReflowMarker").setInt(cell,-Math.max(1,tableMarker));
+    } catch(Throwable ignored) {
+      // Marker metadata is optional; do not disrupt text reflow.
+    }
+  }
+
   /**
    * Draw a visible cell frame through the same underline-rectangle path that
    * RenderContext already paints for ReflowTextLineObj. A PathColl placed in
