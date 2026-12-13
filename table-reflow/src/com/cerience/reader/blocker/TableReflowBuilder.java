@@ -1,0 +1,380 @@
+package com.cerience.reader.blocker;
+
+import java.lang.reflect.*;
+import java.util.*;
+
+/** Creates a reflow-only row/column view; never mutates the original page blocks. */
+public final class TableReflowBuilder {
+  private static final String P = "com.cerience.reader.blocker.";
+  private static final Map<Object,int[]> SOURCE_BOUNDS =
+      Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
+  private static final Map<Object,Map<Integer,Integer>> TABLE_BOTTOMS =
+      Collections.synchronizedMap(new WeakHashMap<Object,Map<Integer,Integer>>());
+  private TableReflowBuilder() {}
+
+  public static Vector prepare(Object owner) {
+    try {
+      Vector src = (Vector) f(owner, "blocks").get(owner);
+      Vector out = new Vector(src.size() + 8);
+      for (int i = 0; i < src.size(); i++) {
+        Object b = src.elementAt(i);
+        if (n(b, "type") == 3) {
+          // Keep the untouched source table first. RepliGo's normal Reflow
+          // pipeline renders this original-layout block and its long-press
+          // zoom behavior; the synthetic cell blocks are appended directly
+          // after it as a second, mobile-friendly table.
+          out.addElement(b);
+          Vector cells = split(b, owner.getClass().getClassLoader(), i + 1);
+          if (cells != null) {
+            for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
+          }
+        } else out.addElement(b);
+      }
+      return out;
+    } catch (Throwable e) {
+      try { return (Vector) f(owner, "blocks").get(owner); }
+      catch (Throwable ignored) { return new Vector(); }
+    }
+  }
+
+  private static Vector split(Object table, ClassLoader cl, int tableMarker) throws Exception {
+    Vector objects = (Vector) f(table, "objs").get(table);
+    List<Object> lines = new ArrayList<Object>();
+    List<Integer> vx = new ArrayList<Integer>(), hy = new ArrayList<Integer>();
+    List<Wall> walls = new ArrayList<Wall>();
+    int wordsTotal = 0, charsTotal = 0;
+
+    for (int i = 0; i < objects.size(); i++) {
+      Object o = objects.elementAt(i);
+      String name = o.getClass().getName();
+      if (name.equals(P + "TextLineObj")) {
+        lines.add(o);
+        for (Object w = f(o, "firstWord").get(o); w != null; w = f(w, "nextWord").get(w)) {
+          wordsTotal++;
+          for (Object c = f(w, "firstChar").get(w); c != null; c = f(c, "nextChar").get(c)) charsTotal++;
+        }
+      } else if (name.equals(P + "PathColl")) {
+        int x1=n(o,"xBegin"), x2=n(o,"xEnd"), y1=n(o,"yBegin"), y2=n(o,"yEnd");
+        if (z(o,"bVertLine")) {
+          int x=(x1+x2)/2; vx.add(x);
+          walls.add(new Wall(x, Math.min(y1,y2), Math.max(y1,y2)));
+        }
+        if (z(o,"bHorLine")) hy.add((y1+y2)/2);
+      }
+    }
+    List<Integer> cols=cluster(vx,5), rows=cluster(hy,5);
+    if (lines.isEmpty() || cols.size()<3 || rows.size()<2) return null;
+
+    int rowCount=rows.size()-1, colCount=cols.size()-1, wordsPlaced=0, charsPlaced=0;
+    TreeMap<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> cells =
+      new TreeMap<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>>();
+
+    for (Object line:lines) {
+      for (Object w=f(line,"firstWord").get(line); w!=null; w=f(w,"nextWord").get(w)) {
+        int x1=n(w,"xBegin"), x2=n(w,"xEnd"), y1=n(w,"yBegin"), y2=n(w,"yEnd");
+        int row=interval(rows,(y1+y2)/2), col=interval(cols,(x1+x2)/2);
+        if (row<0 || row>=rowCount || col<0 || col>=colCount) continue;
+        // A word crossing an unwalled divider belongs to the starting cell (colspan).
+        for (int c=1;c<cols.size()-1;c++) {
+          int divider=cols.get(c);
+          if (x1<divider && x2>divider && !wallInRow(walls,divider,rows.get(row),rows.get(row+1))) {
+            col=interval(cols,x1); break;
+          }
+        }
+        if (col<0 || col>=colCount) continue;
+        int baseline=n(w,"baseline");
+        TreeMap<Integer,TreeMap<Integer,List<Object>>> rm=cells.get(row);
+        if (rm==null) { rm=new TreeMap<Integer,TreeMap<Integer,List<Object>>>(); cells.put(row,rm); }
+        TreeMap<Integer,List<Object>> cm=rm.get(col);
+        if (cm==null) { cm=new TreeMap<Integer,List<Object>>(); rm.put(col,cm); }
+        Integer lineKey=near(cm,baseline,4);
+        if (lineKey==null) { lineKey=baseline; cm.put(lineKey,new ArrayList<Object>()); }
+        cm.get(lineKey).add(copyWord(w,cl));
+        wordsPlaced++;
+        for (Object ch=f(w,"firstChar").get(w); ch!=null; ch=f(ch,"nextChar").get(ch)) charsPlaced++;
+      }
+    }
+    // Never emit a partial table: fall back to RepliGo's original block if a glyph is unassigned.
+    if (wordsPlaced==0 || wordsPlaced!=wordsTotal || charsPlaced!=charsTotal) return null;
+
+    Class<?> bc=Class.forName(P+"BlockObj",true,cl), lc=Class.forName(P+"TextLineObj",true,cl);
+    Class<?> wc=Class.forName(P+"WordObj",true,cl);
+    Constructor<?> bctor=bc.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class);
+    Constructor<?> lctor=lc.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class);
+    bctor.setAccessible(true); lctor.setAccessible(true);
+    Method addLine=bc.getDeclaredMethod("AddTextLine",lc), addWord=lc.getDeclaredMethod("AddWord",wc);
+    addLine.setAccessible(true); addWord.setAccessible(true);
+
+    Vector out=new Vector();
+    int totalCells=0;
+    for(TreeMap<Integer,TreeMap<Integer,List<Object>>> rowCells:cells.values())
+      totalCells+=rowCells.size();
+    int emittedCells=0;
+    int stackTop=rows.get(0);
+    for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
+      int r=re.getKey();
+      for (Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce:re.getValue().entrySet()) {
+        int c=ce.getKey();
+        int sourceLeft=cols.get(c), sourceTop=rows.get(r);
+        int sourceRight=cols.get(c+1), sourceBottom=rows.get(r+1);
+        int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
+        int cellHeight=Math.max(1,sourceBottom-sourceTop);
+        int shiftX=tableLeft+12-sourceLeft, shiftY=stackTop-sourceTop;
+        Object cell=bctor.newInstance(tableLeft,stackTop,tableRight,stackTop+cellHeight,
+            n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
+        for (Map.Entry<Integer,List<Object>> le:ce.getValue().entrySet()) {
+          List<Object> ws=le.getValue();
+          Collections.sort(ws,new Comparator<Object>() {
+            public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
+          });
+          int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
+          for (Object w:ws) {
+            shiftWord(w,shiftX,shiftY);
+            x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
+            x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
+            fs=n(w,"fontSize"); base=n(w,"baseline");
+          }
+          Object sourceLine=lines.get(0);
+          Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
+          for (Object w:ws) addWord.invoke(newLine,w);
+          addLine.invoke(cell,newLine);
+        }
+        if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
+          // Keep the source marker in side metadata keyed by this synthetic
+          // cell; do not overwrite the original table's marker or coordinates.
+          SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
+              emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
+              -Math.max(1,tableMarker)});
+          out.addElement(cell);
+          emittedCells++;
+        }
+        stackTop += cellHeight;
+      }
+    }
+    return out.isEmpty()?null:out;
+  }
+
+
+  /**
+   * Draw a single outside rectangle around the complete stacked table and
+   * full-width horizontal separators between its cells. The invisible marker
+   * retains the original PDF crop bounds for the long-press viewer.
+   */
+  public static void addReflowFrame(Object owner,Object reflowBlock,Object sourceBlock,int margin,int pageWidth) {
+    try {
+      // The original APK's BlockObj has no tableReflowMarker field.
+      // The marker is stored with the original source bounds in our weak map.
+      int[] source=SOURCE_BOUNDS.get(sourceBlock);
+      if(source==null || source.length<7) return;
+      int marker=source[6];
+      if(marker>=0) return;
+
+      Vector objs=(Vector)f(reflowBlock,"objs").get(reflowBlock);
+      Object firstLine=null;
+      for(int i=0;i<objs.size();i++) {
+        Object candidate=objs.elementAt(i);
+        if(candidate!=null && candidate.getClass().getName().equals(
+            "com.cerience.reader.blocker.ReflowTextLineObj")) {
+          firstLine=candidate;
+          break;
+        }
+      }
+      if(firstLine==null) return;
+
+      // TextObj/ ReflowTextLineObj bounds are created by makeReflowBlocks
+      // in the NEW reflow layout coordinate space. sourceBlock.xBegin/xEnd
+      // remain in original PDF coordinates, so mixing them made the paths
+      // land outside the visible Reflow clip. Use the output page width and
+      // the actual reflow line bounds for all visible frame geometry.
+      int[] frame=computeFrameBounds(n(reflowBlock,"yBegin"),n(reflowBlock,"yEnd"),
+          margin,pageWidth);
+      int left=frame[0], top=frame[1], right=frame[2], bottom=frame[3];
+      int layer=n(sourceBlock,"layer");
+      int verticalTop=top;
+      Map<Integer,Integer> tableBottoms=TABLE_BOTTOMS.get(owner);
+      if(tableBottoms==null) {
+        tableBottoms=Collections.synchronizedMap(new HashMap<Integer,Integer>());
+        TABLE_BOTTOMS.put(owner,tableBottoms);
+      }
+      Integer previous=tableBottoms.get(Integer.valueOf(marker));
+      verticalTop=frameVerticalTop(source[4]==1,top,
+          previous==null?-1:previous.intValue());
+      ClassLoader cl=reflowBlock.getClass().getClassLoader();
+      Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
+      Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
+      int color=0xff444444;
+
+      // Extend the two side edges from the preceding cell's separator to
+      // this cell's bottom. This joins every segment into one uninterrupted
+      // outside rectangle even when the reflow text leaves vertical gaps.
+      addPath.invoke(reflowBlock,makePathColl(left,verticalTop,left+2,bottom,layer,color,cl));
+      addPath.invoke(reflowBlock,makePathColl(right-2,verticalTop,right,bottom,layer,color,cl));
+
+      // One full-width horizontal divider after each cell; first cell also
+      // supplies the top edge and last cell supplies the bottom edge.
+      addPath.invoke(reflowBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
+      if(source[4]==1)
+        addPath.invoke(reflowBlock,makePathColl(left,top,right,top+2,layer,color,cl));
+      tableBottoms.put(Integer.valueOf(marker),Integer.valueOf(bottom));
+      if(source[5]==1) {
+        tableBottoms.remove(Integer.valueOf(marker));
+        if(tableBottoms.isEmpty()) TABLE_BOTTOMS.remove(owner);
+      }
+
+      // Marker coordinates deliberately remain in original PDF page space.
+      Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
+      f(sourceMarker,"area").setInt(sourceMarker,marker);
+      addPath.invoke(reflowBlock,sourceMarker);
+    } catch(Throwable ignored) {
+      // A frame or hit-marker failure must never break text reflow.
+    }
+  }
+
+  static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
+    return firstCell || previousBottom<0 ? currentTop : previousBottom;
+  }
+
+  static int[] computeFrameBounds(int reflowTop,int reflowBottom,int margin,int pageWidth) {
+    int left=Math.max(0,margin);
+    int right=Math.max(left+1,pageWidth-margin);
+    int top=reflowTop-3;
+    int bottom=Math.max(reflowBottom,top+1)+3;
+    return new int[]{left,top,right,bottom};
+  }
+
+  private static int sourceBlockHeight(Object sourceBlock) {
+    return Math.max(1,n(sourceBlock,"yEnd")-n(sourceBlock,"yBegin"));
+  }
+
+  private static void shiftWord(Object word,int dx,int dy) throws Exception {
+    shiftField(word,"xBegin",dx); shiftField(word,"xEnd",dx);
+    shiftField(word,"yBegin",dy); shiftField(word,"yEnd",dy);
+    shiftField(word,"baseline",dy);
+    for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
+      shiftField(ch,"xBegin",dx); shiftField(ch,"xEnd",dx);
+      shiftField(ch,"yBegin",dy); shiftField(ch,"yEnd",dy);
+      shiftField(ch,"baseline",dy);
+      shiftField(ch,"reflowXBegin",dx); shiftField(ch,"reflowXEnd",dx);
+      shiftField(ch,"reflowYBegin",dy); shiftField(ch,"reflowYEnd",dy);
+    }
+  }
+
+  private static void shiftField(Object target,String name,int delta) {
+    try {
+      Field field=target.getClass().getDeclaredField(name);
+      field.setAccessible(true);
+      field.setInt(target,field.getInt(target)+delta);
+    } catch(Throwable ignored) {}
+  }
+
+  private static Object makePathColl(int left,int top,int right,int bottom,
+                                     int layer,int color,ClassLoader cl) throws Exception {
+    Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
+    Object path=pathClass.getDeclaredConstructor().newInstance();
+    boolean visible=color!=0;
+    if(visible) {
+      if(right-left<=2) {
+        float x=(left+right)*0.5f;
+        pathClass.getMethod("moveTo",float.class,float.class).invoke(path,x,(float)top);
+        pathClass.getMethod("lineTo",float.class,float.class).invoke(path,x,(float)bottom);
+      } else if(bottom-top<=2) {
+        float y=(top+bottom)*0.5f;
+        pathClass.getMethod("moveTo",float.class,float.class).invoke(path,(float)left,y);
+        pathClass.getMethod("lineTo",float.class,float.class).invoke(path,(float)right,y);
+      }
+    }
+    Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+    Object bbox=rectClass.getConstructor(int.class,int.class,int.class,int.class)
+        .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+    Class<?> pathArrayClass=Array.newInstance(pathClass,0).getClass();
+    Class<?> pathObjClass=Class.forName("com.cerience.reader.render.PathObj",true,cl);
+    Constructor<?> pathCtor=pathObjClass.getConstructor(rectClass,int.class,float.class,
+        pathClass,int.class,int.class,rectClass,pathArrayClass,Vector.class);
+    Object pathObj=pathCtor.newInstance(bbox,color,visible?1.25f:0.0f,path,
+        visible?2:0,visible?5:0,null,null,null);
+    Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
+    Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
+    return collCtor.newInstance(pathObj,false,false,layer);
+  }
+
+  private static Object copyWord(Object w,ClassLoader cl) throws Exception {
+    Class<?> wc=Class.forName(P+"WordObj",true,cl);
+    Constructor<?> ctor=wc.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class);
+    ctor.setAccessible(true);
+    Object copy=ctor.newInstance(n(w,"xBegin"),n(w,"yBegin"),n(w,"xEnd"),n(w,"yEnd"),n(w,"baseline"),n(w,"fontSize"));
+    Object original=f(w,"firstChar").get(w), previous=null, first=null, last=null;
+    for(Object ch=original;ch!=null;ch=f(ch,"nextChar").get(ch)) {
+      Object cloned=copyChar(ch,cl);
+      if(first==null) first=cloned;
+      if(previous!=null) {
+        try { f(previous,"nextChar").set(previous,cloned); } catch(Throwable ignored) {}
+        try { f(cloned,"prevChar").set(cloned,previous); } catch(Throwable ignored) {}
+      }
+      previous=cloned; last=cloned;
+    }
+    f(copy,"firstChar").set(copy,first);
+    f(copy,"lastChar").set(copy,last);
+    return copy;
+  }
+  private static Object copyChar(Object source,ClassLoader cl) throws Exception {
+    Class<?> cc=source.getClass();
+    Object copy=null;
+    try {
+      Constructor<?> ctor=cc.getDeclaredConstructor(char.class);
+      ctor.setAccessible(true);
+      copy=ctor.newInstance((char)f(source,"unicodeValue").getChar(source));
+    } catch(Throwable ignored) {
+      Constructor<?> ctor=cc.getDeclaredConstructor(int.class,int.class,int.class,int.class,
+          int.class,char.class,char.class,Class.forName("com.cerience.reader.render.TextObj",true,cl));
+      ctor.setAccessible(true);
+      copy=ctor.newInstance(n(source,"xBegin"),n(source,"yBegin"),n(source,"xEnd"),
+          n(source,"yEnd"),n(source,"baseline"),f(source,"unicodeValue").getChar(source),
+          f(source,"glyphValue").getChar(source),f(source,"textObj").get(source));
+    }
+    String[] fields={"flags","index","fontSize","reflowXBegin","reflowXEnd","reflowYBegin","reflowYEnd"};
+    for(String name:fields) {
+      try { f(copy,name).setInt(copy,f(source,name).getInt(source)); } catch(Throwable ignored) {}
+    }
+    try { f(copy,"textObj").set(copy,f(source,"textObj").get(source)); } catch(Throwable ignored) {}
+    return copy;
+  }
+
+  private static boolean wallInRow(List<Wall> walls,int x,int top,int bottom) {
+    int need=Math.min(Math.max(1,(bottom-top)*45/100),14);
+    for (Wall w:walls) if (Math.abs(w.x-x)<=6 && Math.min(w.end,bottom)-Math.max(w.start,top)>=need) return true;
+    return false;
+  }
+  private static final class Wall {
+    final int x,start,end;
+    Wall(int x,int a,int b){this.x=x;start=a;end=b;}
+  }
+  private static List<Integer> cluster(List<Integer> values,int tolerance) {
+    Collections.sort(values); List<Integer> out=new ArrayList<Integer>();
+    if(values.isEmpty()) return out;
+    int sum=values.get(0),count=1;
+    for(int i=1;i<values.size();i++){
+      int v=values.get(i);
+      if(v-sum/count<=tolerance){sum+=v;count++;}
+      else{out.add(sum/count);sum=v;count=1;}
+    }
+    out.add(sum/count); return out;
+  }
+  private static int interval(List<Integer> b,int v) {
+    for(int i=0;i<b.size()-1;i++) if(v>=b.get(i)&&v<=b.get(i+1)) return i;
+    return -1;
+  }
+  private static Integer near(TreeMap<Integer,?> map,int v,int tol) {
+    Integer best=null; int dist=Integer.MAX_VALUE;
+    for(Integer k:map.keySet()){int d=Math.abs(k-v);if(d<dist){dist=d;best=k;}}
+    return dist<=tol?best:null;
+  }
+  private static Field f(Object o,String name) throws Exception {
+    Field x=o.getClass().getDeclaredField(name); x.setAccessible(true); return x;
+  }
+  private static int n(Object o,String name) {
+    try{return f(o,name).getInt(o);}catch(Throwable e){return 0;}
+  }
+  private static boolean z(Object o,String name) {
+    try{return f(o,name).getBoolean(o);}catch(Throwable e){return false;}
+  }
+}

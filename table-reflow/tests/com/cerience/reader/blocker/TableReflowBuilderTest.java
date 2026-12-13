@@ -1,0 +1,91 @@
+package com.cerience.reader.blocker;
+import java.util.Vector;
+
+public final class TableReflowBuilderTest {
+  public static void main(String[] args) throws Exception {
+    testCellsAndVietnamese(); testFallback();
+    System.out.println("TableReflowBuilder tests: PASS");
+  }
+  private static void testCellsAndVietnamese() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
+    for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
+    for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
+    table.AddObj(line(150,new String[]{"STT","Dấu hiệu","Tiêu chuẩn"}));
+    table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
+    owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    String[] expected={"STT","Dấu hiệu","Tiêu chuẩn","1","khí phế thũng","giảm thông khí"};
+    check(out.size()==expected.length+1,"original table plus reflow cells expected, got "+out.size());
+    check(out.elementAt(0)==table,"original table must remain first and unchanged");
+    int previousTop=Integer.MIN_VALUE;
+    for(int i=0;i<expected.length;i++){
+      BlockObj cell=(BlockObj)out.elementAt(i+1); check(cell.type==1,"cell is not text block");
+
+      check(cell.xBegin==100 && cell.xEnd==400,"cell "+i+" was not expanded to the single table column");
+      check(cell.yBegin>=previousTop,"cell "+i+" is not stacked vertically in reading order");
+      check(cell.yEnd>cell.yBegin,"cell "+i+" has invalid vertical bounds");
+      previousTop=cell.yEnd;
+      TextLineObj ln=(TextLineObj)cell.objs.elementAt(0);
+      check(expected[i].equals(read(ln)),"cell "+i+" order/text mismatch: "+read(ln));
+    }
+    check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
+    int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
+    check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
+    check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
+    check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top");
+    check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
+    try {
+      java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
+      boundsField.setAccessible(true);
+      java.util.Map bounds=(java.util.Map)boundsField.get(null);
+      int[] markerBounds=(int[])bounds.get(out.elementAt(1));
+      check(markerBounds!=null && markerBounds.length>=7,"table marker metadata missing");
+      check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
+    } catch (Exception e) { throw new AssertionError("could not inspect source marker metadata",e); }
+  }
+  private static void testFallback(){
+    Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
+    table.AddObj(line(50,new String[]{"keep"})); owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==1 && out.elementAt(0)==table,"invalid grid did not fall back");
+  }
+  private static TextLineObj line(int baseline,String[] values){
+    TextLineObj l=new TextLineObj(100,baseline-8,400,baseline+2,baseline,0,12,0,0);
+    for(int c=0;c<values.length;c++) l.AddWord(word(110+c*100,baseline,values[c]));
+    return l;
+  }
+  private static WordObj word(int x,int y,String s){
+    WordObj w=new WordObj(x,y-8,x+78,y+2,y,12); CharObj first=null,prev=null;
+    for(int i=0;i<s.length();i++){CharObj c=new CharObj(s.charAt(i));if(first==null)first=c;if(prev!=null){prev.nextChar=c;c.prevChar=prev;}prev=c;}
+    w.firstChar=first;w.lastChar=prev;return w;
+  }
+  private static String read(TextLineObj l){
+    StringBuilder b=new StringBuilder();
+    for(WordObj w=l.firstWord;w!=null;w=w.nextWord)for(CharObj c=w.firstChar;c!=null;c=c.nextChar)b.append(c.unicodeValue);
+    return b.toString();
+  }
+  private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+}
+final class Blocker { Vector blocks=new Vector(); }
+final class BlockObj {
+  int xBegin,yBegin,xEnd,yEnd,layer,backgroundColor,type,direction,wMode; Vector objs=new Vector();
+  BlockObj(int a,int b,int c,int d,int e,int f,int g,int h,int i){xBegin=a;yBegin=b;xEnd=c;yEnd=d;layer=e;backgroundColor=f;type=g;direction=h;wMode=i;}
+  public void AddObj(Object o){objs.add(o);} public void AddTextLine(TextLineObj l){objs.add(l);}
+}
+final class PathColl {
+  int xBegin,yBegin,xEnd,yEnd; boolean bHorLine,bVertLine;
+  PathColl(int a,int b,int c,int d,boolean h,boolean v){xBegin=a;yBegin=b;xEnd=c;yEnd=d;bHorLine=h;bVertLine=v;}
+}
+final class TextLineObj {
+  int xBegin,yBegin,xEnd,yEnd,baseline,layer,fontSize,direction,wMode; WordObj firstWord,lastWord;
+  TextLineObj(int a,int b,int c,int d,int e,int f,int g,int h,int i){xBegin=a;yBegin=b;xEnd=c;yEnd=d;baseline=e;layer=f;fontSize=g;direction=h;wMode=i;}
+  public void AddWord(WordObj w){if(firstWord==null)firstWord=lastWord=w;else{lastWord.nextWord=w;w.prevWord=lastWord;lastWord=w;}}
+}
+final class WordObj {
+  int xBegin,yBegin,xEnd,yEnd,baseline,fontSize; CharObj firstChar,lastChar; WordObj nextWord,prevWord;
+  WordObj(int a,int b,int c,int d,int e,int f){xBegin=a;yBegin=b;xEnd=c;yEnd=d;baseline=e;fontSize=f;}
+}
+final class CharObj {
+  char unicodeValue; CharObj nextChar,prevChar; CharObj(char c){unicodeValue=c;}
+}

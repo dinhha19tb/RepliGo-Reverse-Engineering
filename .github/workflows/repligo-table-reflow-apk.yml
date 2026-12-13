@@ -1,0 +1,89 @@
+name: Build RepliGo Table Zoom Reflow APK
+
+on:
+  push:
+    branches:
+      - table-zoom-reflow
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout table-zoom-reflow
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Test table cell classification and Vietnamese text preservation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/table-zoom-reflow-tests
+          javac -source 8 -target 8 -d /tmp/table-zoom-reflow-tests \
+            table-zoom-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-zoom-reflow/tests/com/cerience/reader/blocker/TableReflowBuilderTest.java
+          java -cp /tmp/table-zoom-reflow-tests com.cerience.reader.blocker.TableReflowBuilderTest
+
+      - name: Assemble RepliGo Smali
+        run: |
+          java -jar smali-3.0.10-fat.jar assemble "RepliGo Reader 429/smali" -o /tmp/repligo-classes.dex
+
+      - name: Rebuild APK with Apktool
+        run: |
+          mkdir -p output
+          java -jar apktool_3.0.3.jar b "RepliGo Reader 429" -o output/RepliGo-Reader-4.2.9-table-zoom-reflow-unsigned.apk
+
+      - name: Set up Android SDK build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;35.0.0"
+
+      - name: Compile table reflow helper into secondary DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          javac -source 8 -target 8 -d output/helper-classes \
+            table-zoom-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-zoom-reflow/src/com/cerience/reader/app/TableReflowViewer.java
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p output/helper-dex
+          mapfile -d '' CLASS_FILES < <(find output/helper-classes -type f -name '*.class' -print0)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BT/d8" --min-api 23 --output output/helper-dex "${CLASS_FILES[@]}"
+          cp output/helper-dex/classes.dex output/classes2.dex
+          (cd output && zip -q RepliGo-Reader-4.2.9-table-zoom-reflow-unsigned.apk classes2.dex)
+
+      - name: Align and sign APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          keytool -genkeypair -v -keystore output/repligo-debug.keystore \
+            -storepass android -keypass android -alias repligo-debug \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=RepliGo Table Zoom Reflow,O=RepliGo,C=VN"
+          "$BT/zipalign" -f -p 4 \
+            output/RepliGo-Reader-4.2.9-table-zoom-reflow-unsigned.apk \
+            output/RepliGo-Reader-4.2.9-table-zoom-reflow-aligned.apk
+          "$BT/apksigner" sign --ks output/repligo-debug.keystore \
+            --ks-key-alias repligo-debug --ks-pass pass:android --key-pass pass:android \
+            --out output/RepliGo-Reader-4.2.9-table-zoom-reflow.apk \
+            output/RepliGo-Reader-4.2.9-table-zoom-reflow-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs output/RepliGo-Reader-4.2.9-table-zoom-reflow.apk
+          sha256sum output/RepliGo-Reader-4.2.9-table-zoom-reflow.apk
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: repligo-reader-table-zoom-reflow-apk
+          path: output/RepliGo-Reader-4.2.9-table-zoom-reflow.apk
+          if-no-files-found: error
+          retention-days: 30
