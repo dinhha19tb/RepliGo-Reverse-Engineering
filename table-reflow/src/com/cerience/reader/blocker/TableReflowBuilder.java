@@ -128,46 +128,63 @@ public final class TableReflowBuilder {
 
 
   /**
-   * Add a thin stroked rectangle to the cell's normal Reflow object stream.
-   * PathColl.area is a negative, per-source-table marker consumed only by
-   * TableReflowViewer; the actual path remains an ordinary renderable path.
-   */
-  private static void markCell(Object cell,int tableMarker) {
-    try {
-      f(cell,"tableReflowMarker").setInt(cell,-Math.max(1,tableMarker));
-    } catch(Throwable ignored) {
-      // The source marker is optional; text reflow remains unaffected.
-    }
-  }
-
-  /**
-   * Called after the text lines have been laid out. Draw the visible border in
-   * output coordinates, and add a transparent source-coordinate marker for
-   * the original-table long-press viewer.
+   * Draw a visible cell frame through the same underline-rectangle path that
+   * RenderContext already paints for ReflowTextLineObj. A PathColl placed in
+   * ReflowBlockObj.objs is not visited by the reflow line-location renderer,
+   * so it cannot be used for the visible border.
+   *
+   * A source-coordinate marker is still stored as a PathColl for hit testing.
    */
   public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
     try {
       int marker=f(sourceBlock,"tableReflowMarker").getInt(sourceBlock);
       if(marker>=0) return;
+
+      Vector objs=(Vector)f(reflowBlock,"objs").get(reflowBlock);
+      Object firstLine=null;
+      for(int i=0;i<objs.size();i++) {
+        Object candidate=objs.elementAt(i);
+        if(candidate!=null && candidate.getClass().getName().equals(
+            "com.cerience.reader.blocker.ReflowTextLineObj")) {
+          firstLine=candidate;
+          break;
+        }
+      }
+      if(firstLine==null) return;
+
+      int pad=Math.max(3,Math.min(8,margin/2));
+      int left=n(reflowBlock,"xBegin")-pad;
+      int top=n(reflowBlock,"yBegin")-pad;
+      int right=n(reflowBlock,"xEnd")+pad;
+      int bottom=n(reflowBlock,"yEnd")+pad;
+      if(right<=left || bottom<=top) return;
+      int thick=2;
+      int width=right-left, height=bottom-top;
+
+      Field underlineField=f(firstLine,"underlines");
+      Vector underlines=(Vector)underlineField.get(firstLine);
+      if(underlines==null) {
+        underlines=new Vector(4,4);
+        underlineField.set(firstLine,underlines);
+      }
+      ClassLoader cl=reflowBlock.getClass().getClassLoader();
+      Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+      Constructor<?> rectCtor=rectClass.getConstructor(int.class,int.class,int.class,int.class);
+      // RenderContext paints each XYRect as a filled rectangle, so four narrow
+      // edges form a reliable outline without changing text glyph colors.
+      underlines.addElement(rectCtor.newInstance(left,top,width,thick));
+      underlines.addElement(rectCtor.newInstance(left,bottom-thick,width,thick));
+      underlines.addElement(rectCtor.newInstance(left,top,thick,height));
+      underlines.addElement(rectCtor.newInstance(right-thick,top,thick,height));
+
       int sourceLeft=n(sourceBlock,"xBegin"), sourceTop=n(sourceBlock,"yBegin");
       int sourceRight=n(sourceBlock,"xEnd"), sourceBottom=n(sourceBlock,"yEnd");
       int layer=n(sourceBlock,"layer");
-
-      int pad=Math.max(2,margin/2);
-      int left=n(reflowBlock,"xBegin")-margin;
-      int top=n(reflowBlock,"yBegin")-pad;
-      int right=n(reflowBlock,"xEnd")+margin;
-      int bottom=n(reflowBlock,"yEnd")+pad;
-      if(right<=left || bottom<=top) return;
-
-      ClassLoader cl=reflowBlock.getClass().getClassLoader();
-      Object frame=makePathColl(left,top,right,bottom,layer,0xff777777,cl);
-      Object sourceMarker=makePathColl(sourceLeft,sourceTop,sourceRight,sourceBottom,layer,0,cl);
+      Object sourceMarker=makePathColl(sourceLeft,sourceTop,sourceRight,sourceBottom,
+          layer,0,cl);
       f(sourceMarker,"area").setInt(sourceMarker,marker);
-
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
       Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
-      addPath.invoke(reflowBlock,frame);
       addPath.invoke(reflowBlock,sourceMarker);
     } catch(Throwable ignored) {
       // A failed decoration must never break the underlying text reflow.
