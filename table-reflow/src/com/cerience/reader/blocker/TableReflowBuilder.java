@@ -153,7 +153,7 @@ public final class TableReflowBuilder {
    * full-width horizontal separators between its cells. The invisible marker
    * retains the original PDF crop bounds for the long-press viewer.
    */
-  public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
+  public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin,int pageWidth) {
     try {
       // The original APK's BlockObj has no tableReflowMarker field.
       // The marker is stored with the original source bounds in our weak map.
@@ -174,21 +174,14 @@ public final class TableReflowBuilder {
       }
       if(firstLine==null) return;
 
-      int numerator=Math.max(1,n(reflowBlock,"scaleNumerator"));
-      int denominator=Math.max(1,n(reflowBlock,"scaleDenominator"));
-      float scale=(float)numerator/(float)denominator;
-      int inset=Math.max(2,Math.round(12f*scale));
-      // The synthetic sourceBlock is deliberately normalized to the full
-      // table width and the stacked cell's own vertical slot.  Anchoring the
-      // frame to reflowBlock.xBegin (the first glyph) shifts each rectangle
-      // according to cell text indentation and made the frame appear missing
-      // or detached from the table.
-      int left=n(sourceBlock,"xBegin")-inset;
-      int right=n(sourceBlock,"xEnd")+inset;
-      int top=Math.min(n(reflowBlock,"yBegin"),n(sourceBlock,"yBegin"))
-          -Math.max(2,Math.round(3f*scale));
-      int contentBottom=Math.max(n(reflowBlock,"yEnd"),n(sourceBlock,"yEnd"));
-      int bottom=contentBottom+Math.max(2,Math.round(3f*scale));
+      // TextObj/ ReflowTextLineObj bounds are created by makeReflowBlocks
+      // in the NEW reflow layout coordinate space. sourceBlock.xBegin/xEnd
+      // remain in original PDF coordinates, so mixing them made the paths
+      // land outside the visible Reflow clip. Use the output page width and
+      // the actual reflow line bounds for all visible frame geometry.
+      int[] frame=computeFrameBounds(n(reflowBlock,"yBegin"),n(reflowBlock,"yEnd"),
+          margin,pageWidth);
+      int left=frame[0], top=frame[1], right=frame[2], bottom=frame[3];
       int layer=n(sourceBlock,"layer");
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
@@ -213,6 +206,14 @@ public final class TableReflowBuilder {
     } catch(Throwable ignored) {
       // A frame or hit-marker failure must never break text reflow.
     }
+  }
+
+  static int[] computeFrameBounds(int reflowTop,int reflowBottom,int margin,int pageWidth) {
+    int left=Math.max(0,margin);
+    int right=Math.max(left+1,pageWidth-margin);
+    int top=reflowTop-3;
+    int bottom=Math.max(reflowBottom,top+1)+3;
+    return new int[]{left,top,right,bottom};
   }
 
   private static int sourceBlockHeight(Object sourceBlock) {

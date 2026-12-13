@@ -28,6 +28,9 @@ public final class TableReflowBuilderTest {
       check(expected[i].equals(read(ln)),"cell "+i+" order/text mismatch: "+read(ln));
     }
     check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
+    int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
+    check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
+    check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
     try {
       java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
       boundsField.setAccessible(true);

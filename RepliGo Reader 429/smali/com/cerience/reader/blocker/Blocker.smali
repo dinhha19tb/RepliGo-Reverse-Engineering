@@ -17764,7 +17764,8 @@
     move-object/from16 v0, v78
     move-object/from16 v1, v46
     move/from16 v2, p3
-    invoke-static/range {v0 .. v2}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;I)V
+    move/from16 v3, p1
+    invoke-static/range {v0 .. v3}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;II)V
 
     move-object/from16 v0, v78
 
