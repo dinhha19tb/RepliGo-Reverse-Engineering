@@ -17760,14 +17760,6 @@
 
 .line 2298
 :cond_7
-        # Add table-cell frame in reflow coordinates and keep source bounds for viewer.
-    move-object/from16 v0, p0
-    move-object/from16 v1, v78
-    move-object/from16 v2, v46
-    move/from16 v3, p3
-    move/from16 v4, p1
-    invoke-static/range {v0 .. v4}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;II)V
-
     move-object/from16 v0, v78
 
     iget v6, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->xBegin:I
@@ -20543,6 +20535,15 @@
     move-result v6
 
     if-nez v6, :cond_68
+
+    # Table frame must be attached to the graphic ReflowBlock (type 3).
+    # RenderContext skips PathColl for text-only ReflowBlock objects.
+    move-object/from16 v0, p0
+    move-object/from16 v1, v78
+    move-object/from16 v2, v46
+    move/from16 v3, p3
+    move/from16 v4, p1
+    invoke-static/range {v0 .. v4}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;II)V
 
     .line 2376
     add-int v72, v72, v60
