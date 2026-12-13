@@ -6,6 +6,8 @@ import java.util.*;
 /** Creates a reflow-only row/column view; never mutates the original page blocks. */
 public final class TableReflowBuilder {
   private static final String P = "com.cerience.reader.blocker.";
+  private static final Map<Object,int[]> SOURCE_BOUNDS =
+      Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
   private TableReflowBuilder() {}
 
   public static Vector prepare(Object owner) {
@@ -96,11 +98,18 @@ public final class TableReflowBuilder {
     addLine.setAccessible(true); addWord.setAccessible(true);
 
     Vector out=new Vector();
+    int stackTop=rows.get(0);
     for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
       int r=re.getKey();
       for (Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce:re.getValue().entrySet()) {
-        int c=ce.getKey(), left=cols.get(c), right=cols.get(c+1), top=rows.get(r), bottom=rows.get(r+1);
-        Object cell=bctor.newInstance(left,top,right,bottom,n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
+        int c=ce.getKey();
+        int sourceLeft=cols.get(c), sourceTop=rows.get(r);
+        int sourceRight=cols.get(c+1), sourceBottom=rows.get(r+1);
+        int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
+        int cellHeight=Math.max(1,sourceBottom-sourceTop);
+        int shiftX=tableLeft+12-sourceLeft, shiftY=stackTop-sourceTop;
+        Object cell=bctor.newInstance(tableLeft,stackTop,tableRight,stackTop+cellHeight,
+            n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
         for (Map.Entry<Integer,List<Object>> le:ce.getValue().entrySet()) {
           List<Object> ws=le.getValue();
           Collections.sort(ws,new Comparator<Object>() {
@@ -108,6 +117,7 @@ public final class TableReflowBuilder {
           });
           int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
           for (Object w:ws) {
+            shiftWord(w,shiftX,shiftY);
             x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
             x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
             fs=n(w,"fontSize"); base=n(w,"baseline");
@@ -119,8 +129,10 @@ public final class TableReflowBuilder {
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
           markCell(cell, tableMarker);
+          SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd")});
           out.addElement(cell);
         }
+        stackTop += cellHeight;
       }
     }
     return out.isEmpty()?null:out;
@@ -136,12 +148,9 @@ public final class TableReflowBuilder {
   }
 
   /**
-   * Draw a visible cell frame through the same underline-rectangle path that
-   * RenderContext already paints for ReflowTextLineObj. A PathColl placed in
-   * ReflowBlockObj.objs is not visited by the reflow line-location renderer,
-   * so it cannot be used for the visible border.
-   *
-   * A source-coordinate marker is still stored as a PathColl for hit testing.
+   * Add one horizontal separator at the bottom of each stacked cell and an
+   * invisible source-table hit marker. Cells are laid out as a single column;
+   * no individual cell boxes or vertical per-cell frames are drawn.
    */
   public static void addReflowFrame(Object reflowBlock,Object sourceBlock,int margin) {
     try {
@@ -160,43 +169,55 @@ public final class TableReflowBuilder {
       }
       if(firstLine==null) return;
 
-      int pad=Math.max(3,Math.min(8,margin/2));
-      int left=n(reflowBlock,"xBegin")-pad;
-      int top=n(reflowBlock,"yBegin")-pad;
-      int right=n(reflowBlock,"xEnd")+pad;
-      int bottom=n(reflowBlock,"yEnd")+pad;
-      if(right<=left || bottom<=top) return;
-      int thick=2;
-      int width=right-left, height=bottom-top;
+      int left=n(reflowBlock,"xBegin");
+      int right=n(reflowBlock,"xEnd");
+      int bottom=n(reflowBlock,"yEnd");
+      if(right<=left) return;
 
       Field underlineField=f(firstLine,"underlines");
       Vector underlines=(Vector)underlineField.get(firstLine);
       if(underlines==null) {
-        underlines=new Vector(4,4);
+        underlines=new Vector(2,2);
         underlineField.set(firstLine,underlines);
       }
       ClassLoader cl=reflowBlock.getClass().getClassLoader();
       Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
       Constructor<?> rectCtor=rectClass.getConstructor(int.class,int.class,int.class,int.class);
-      // RenderContext paints each XYRect as a filled rectangle, so four narrow
-      // edges form a reliable outline without changing text glyph colors.
-      underlines.addElement(rectCtor.newInstance(left,top,width,thick));
-      underlines.addElement(rectCtor.newInstance(left,bottom-thick,width,thick));
-      underlines.addElement(rectCtor.newInstance(left,top,thick,height));
-      underlines.addElement(rectCtor.newInstance(right-thick,top,thick,height));
+      underlines.addElement(rectCtor.newInstance(left,bottom-2,right-left,2));
 
-      int sourceLeft=n(sourceBlock,"xBegin"), sourceTop=n(sourceBlock,"yBegin");
-      int sourceRight=n(sourceBlock,"xEnd"), sourceBottom=n(sourceBlock,"yEnd");
+      int[] source=SOURCE_BOUNDS.get(sourceBlock);
+      if(source==null) source=new int[]{n(sourceBlock,"xBegin"),n(sourceBlock,"yBegin"),
+          n(sourceBlock,"xEnd"),n(sourceBlock,"yEnd")};
       int layer=n(sourceBlock,"layer");
-      Object sourceMarker=makePathColl(sourceLeft,sourceTop,sourceRight,sourceBottom,
-          layer,0,cl);
+      Object sourceMarker=makePathColl(source[0],source[1],source[2],source[3],layer,0,cl);
       f(sourceMarker,"area").setInt(sourceMarker,marker);
       Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
       Method addPath=reflowBlock.getClass().getMethod("AddPathColl",pathColl);
       addPath.invoke(reflowBlock,sourceMarker);
     } catch(Throwable ignored) {
-      // A failed decoration must never break the underlying text reflow.
+      // A separator or hit-marker failure must never break text reflow.
     }
+  }
+
+  private static void shiftWord(Object word,int dx,int dy) throws Exception {
+    shiftField(word,"xBegin",dx); shiftField(word,"xEnd",dx);
+    shiftField(word,"yBegin",dy); shiftField(word,"yEnd",dy);
+    shiftField(word,"baseline",dy);
+    for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
+      shiftField(ch,"xBegin",dx); shiftField(ch,"xEnd",dx);
+      shiftField(ch,"yBegin",dy); shiftField(ch,"yEnd",dy);
+      shiftField(ch,"baseline",dy);
+      shiftField(ch,"reflowXBegin",dx); shiftField(ch,"reflowXEnd",dx);
+      shiftField(ch,"reflowYBegin",dy); shiftField(ch,"reflowYEnd",dy);
+    }
+  }
+
+  private static void shiftField(Object target,String name,int delta) {
+    try {
+      Field field=target.getClass().getDeclaredField(name);
+      field.setAccessible(true);
+      field.setInt(target,field.getInt(target)+delta);
+    } catch(Throwable ignored) {}
   }
 
   private static Object makePathColl(int left,int top,int right,int bottom,
@@ -230,10 +251,43 @@ public final class TableReflowBuilder {
     Constructor<?> ctor=wc.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class);
     ctor.setAccessible(true);
     Object copy=ctor.newInstance(n(w,"xBegin"),n(w,"yBegin"),n(w,"xEnd"),n(w,"yEnd"),n(w,"baseline"),n(w,"fontSize"));
-    f(copy,"firstChar").set(copy,f(w,"firstChar").get(w));
-    f(copy,"lastChar").set(copy,f(w,"lastChar").get(w));
+    Object original=f(w,"firstChar").get(w), previous=null, first=null, last=null;
+    for(Object ch=original;ch!=null;ch=f(ch,"nextChar").get(ch)) {
+      Object cloned=copyChar(ch,cl);
+      if(first==null) first=cloned;
+      if(previous!=null) {
+        try { f(previous,"nextChar").set(previous,cloned); } catch(Throwable ignored) {}
+        try { f(cloned,"prevChar").set(cloned,previous); } catch(Throwable ignored) {}
+      }
+      previous=cloned; last=cloned;
+    }
+    f(copy,"firstChar").set(copy,first);
+    f(copy,"lastChar").set(copy,last);
     return copy;
   }
+  private static Object copyChar(Object source,ClassLoader cl) throws Exception {
+    Class<?> cc=source.getClass();
+    Object copy=null;
+    try {
+      Constructor<?> ctor=cc.getDeclaredConstructor(char.class);
+      ctor.setAccessible(true);
+      copy=ctor.newInstance((char)f(source,"unicodeValue").getChar(source));
+    } catch(Throwable ignored) {
+      Constructor<?> ctor=cc.getDeclaredConstructor(int.class,int.class,int.class,int.class,
+          int.class,char.class,char.class,Class.forName("com.cerience.reader.render.TextObj",true,cl));
+      ctor.setAccessible(true);
+      copy=ctor.newInstance(n(source,"xBegin"),n(source,"yBegin"),n(source,"xEnd"),
+          n(source,"yEnd"),n(source,"baseline"),f(source,"unicodeValue").getChar(source),
+          f(source,"glyphValue").getChar(source),f(source,"textObj").get(source));
+    }
+    String[] fields={"flags","index","fontSize","reflowXBegin","reflowXEnd","reflowYBegin","reflowYEnd"};
+    for(String name:fields) {
+      try { f(copy,name).setInt(copy,f(source,name).getInt(source)); } catch(Throwable ignored) {}
+    }
+    try { f(copy,"textObj").set(copy,f(source,"textObj").get(source)); } catch(Throwable ignored) {}
+    return copy;
+  }
+
   private static boolean wallInRow(List<Wall> walls,int x,int top,int bottom) {
     int need=Math.min(Math.max(1,(bottom-top)*45/100),14);
     for (Wall w:walls) if (Math.abs(w.x-x)<=6 && Math.min(w.end,bottom)-Math.max(w.start,top)>=need) return true;
