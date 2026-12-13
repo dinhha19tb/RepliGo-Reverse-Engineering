@@ -570,6 +570,12 @@
     return-object v0
 .end method
 
+.method public static setStorageRoot(Ljava/lang/String;)V
+    .locals 0
+    sput-object p0, Lcom/cerience/reader/app/Device;->storageRoot:Ljava/lang/String;
+    return-void
+.end method
+
 .method public static getTempFile(Landroid/content/Context;Ljava/lang/String;)Ljava/io/File;
     .locals 6
     .param p0, "ctx"    # Landroid/content/Context;
