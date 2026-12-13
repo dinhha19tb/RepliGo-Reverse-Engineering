@@ -47,6 +47,8 @@
 
 .field public wMode:I
 
+.field public tableReflowMarker:I
+
 .field public xBegin:I
 
 .field public xEnd:I
