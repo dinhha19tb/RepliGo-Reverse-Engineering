@@ -70,8 +70,10 @@ public final class TableReflowViewer {
       Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
       if (pageBitmap == null) return false;
 
-      int pdfWidth = ((Number)call(pdf, "getPageWidth", new Class<?>[]{int.class}, page)).intValue();
-      int pdfHeight = ((Number)call(pdf, "getPageHeight", new Class<?>[]{int.class}, page)).intValue();
+      // Page dimensions live on CpdfRender.PageCache, not CpdfRender.
+      Object pageCache = field(pdf, "pageCache");
+      int pdfWidth = ((Number)call(pageCache, "getPageWidth", new Class<?>[]{int.class}, page)).intValue();
+      int pdfHeight = ((Number)call(pageCache, "getPageHeight", new Class<?>[]{int.class}, page)).intValue();
       int bw = ((Number)call(pageBitmap, "getWidth", new Class<?>[0])).intValue();
       int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
       if (pdfWidth <= 0 || pdfHeight <= 0 || bw <= 0 || bh <= 0) return false;
