@@ -28,8 +28,8 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/table-zoom-reflow-tests
           javac -source 8 -target 8 -d /tmp/table-zoom-reflow-tests \
-            table-zoom-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
-            table-zoom-reflow/tests/com/cerience/reader/blocker/TableReflowBuilderTest.java
+            table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-reflow/tests/com/cerience/reader/blocker/TableReflowBuilderTest.java
           java -cp /tmp/table-zoom-reflow-tests com.cerience.reader.blocker.TableReflowBuilderTest
 
       - name: Assemble RepliGo Smali
@@ -51,8 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           javac -source 8 -target 8 -d output/helper-classes \
-            table-zoom-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
-            table-zoom-reflow/src/com/cerience/reader/app/TableReflowViewer.java
+            table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-reflow/src/com/cerience/reader/app/TableReflowViewer.java
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p output/helper-dex
           mapfile -d '' CLASS_FILES < <(find output/helper-classes -type f -name '*.class' -print0)
