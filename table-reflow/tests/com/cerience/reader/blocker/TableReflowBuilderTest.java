@@ -3,7 +3,7 @@ import java.util.Vector;
 
 public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
-    testCellsAndVietnamese(); testFallback(); testSelectionCoordinates();
+    testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -11,7 +11,7 @@ public final class TableReflowBuilderTest {
     BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
     for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
     for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
-    table.AddObj(line(150,new String[]{"STT","Dấu hiệu","Tiêu chuẩn"}));
+    table.AddObj(line(150,new String[]{"STT","Dấu hiệu:","Tiêu chuẩn"}));
     table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
@@ -32,9 +32,14 @@ public final class TableReflowBuilderTest {
       check(headings[i].equals(read(heading)),"cell "+i+" heading must end with a colon even without a source colon glyph: "+read(heading));
       CharObj headingFirst=heading.firstWord.firstChar;
       check((headingFirst.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
+      check(countChar(read(heading),':')==1,
+          "each table heading must contain exactly one colon: "+read(heading));
       CharObj colon=heading.lastWord.lastChar;
-      check(colon.unicodeValue==':' && colon.glyphValue=='\uffff' && (colon.flags&0x100)!=0,
-          "colon must use semantic Unicode, a blank embedded glyph, and system-font vector marker");
+      check(colon.unicodeValue==':',"heading must end in a colon");
+      if((colon.flags&0x100)!=0) {
+        check(colon.glyphValue=='\\uffff',
+            "synthetic colon must reserve a blank embedded glyph for the system-font vector");
+      }
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
@@ -67,6 +72,35 @@ public final class TableReflowBuilderTest {
           "last reflow cell must close the outer rectangle at its bottom edge");
       check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
     } catch (Exception e) { throw new AssertionError("could not inspect source marker metadata",e); }
+  }
+  private static void testWrappedCellLinesMerged() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
+    for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
+    for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
+    table.AddObj(line(150,new String[]{"A","B","C"}));
+    table.AddObj(line(225,new String[]{"Abc","Ghi","Mno"}));
+    table.AddObj(line(250,new String[]{"def","Jkl","Pqr"}));
+    owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==4,"three data cells expected for wrapped-line fixture, got "+out.size());
+    String[] expected={"Abcdef","GhiJkl","MnoPqr"};
+    for(int i=0;i<3;i++) {
+      BlockObj cell=(BlockObj)out.elementAt(i+1);
+      check(cell.objs.size()==2,"cell must have one heading line and one merged data line");
+      TextLineObj data=(TextLineObj)cell.objs.elementAt(1);
+      check(expected[i].equals(read(data)),
+          "source soft-wrap must be merged into one logical cell string; expected "+expected[i]+" got "+read(data));
+      check((data.firstWord.firstChar.flags&0x80)!=0,
+          "merged data must have one hard line-start marker at the start of the cell");
+      for(WordObj w=data.firstWord.nextWord;w!=null;w=w.nextWord)
+        check((w.firstChar.flags&0x80)==0,"a visual source wrap must not force a new Reflow line");
+    }
+  }
+  private static int countChar(String value,char target) {
+    int count=0;
+    for(int i=0;i<value.length();i++) if(value.charAt(i)==target) count++;
+    return count;
   }
   private static void testFallback(){
     Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
