@@ -15,7 +15,7 @@ public final class TableReflowBuilderTest {
     table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
-    String[] headings={"STT","Dấu hiệu","Tiêu chuẩn"};
+    String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
     check(out.size()==4,"original table plus three labeled reflow cells expected, got "+out.size());
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
@@ -29,7 +29,7 @@ public final class TableReflowBuilderTest {
       check(cell.objs.size()==2,"cell "+i+" must contain heading followed by data");
       TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
       TextLineObj value=(TextLineObj)cell.objs.elementAt(1);
-      check(headings[i].equals(read(heading)),"cell "+i+" heading mismatch: "+read(heading));
+      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with a colon: "+read(heading));
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
