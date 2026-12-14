@@ -18942,6 +18942,21 @@
 
     .line 2066
     :cond_33
+    # Synthetic table cells carry 0x80 on the first CharObj of each source
+    # TextLineObj. Honor that marker as a hard line boundary before width
+    # wrapping, rather than concatenating adjacent table cells/lines.
+    move-object/from16 v6, v83
+    iget-object v6, v6, Lcom/cerience/reader/blocker/Blocker$ReflowWordInfo;->characters:Ljava/util/Vector;
+    const/4 v7, 0x0
+    invoke-virtual {v6, v7}, Ljava/util/Vector;->elementAt(I)Ljava/lang/Object;
+    move-result-object v6
+    check-cast v6, Lcom/cerience/reader/blocker/Blocker$ReflowCharInfo;
+    iget-object v6, v6, Lcom/cerience/reader/blocker/Blocker$ReflowCharInfo;->character:Lcom/cerience/reader/blocker/CharObj;
+    iget v6, v6, Lcom/cerience/reader/blocker/CharObj;->flags:I
+    and-int/lit16 v6, v6, 0x80
+    if-eqz v6, :cond_table_no_forced_line
+    const/16 v38, 0x1
+    :cond_table_no_forced_line
     if-eqz v37, :cond_34
 
     move-object/from16 v0, v83
