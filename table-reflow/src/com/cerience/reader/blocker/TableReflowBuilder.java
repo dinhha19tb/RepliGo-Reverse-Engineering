@@ -374,7 +374,7 @@ public final class TableReflowBuilder {
               if(f(ch,"unicodeValue").getChar(ch)!=':') continue;
               if(fallback==null) fallback=ch;
               Object text=f(ch,"textObj").get(ch);
-              Object font=f(text,"fontObj").get(font);
+              Object font=f(text,"fontObj").get(text);
               Object gfx=f(font,"gfxFont").get(font);
               if(preferredGfx!=null && gfx==preferredGfx) return ch;
             }
