@@ -6,6 +6,7 @@ import java.util.*;
 /** Creates a reflow-only row/column view; never mutates the original page blocks. */
 public final class TableReflowBuilder {
   private static final String P = "com.cerience.reader.blocker.";
+  static final int HEADER_BACKGROUND_COLOR = 0xffe6e6e6;
   private static final Map<Object,int[]> SOURCE_BOUNDS =
       Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
   // The native selection engine keeps references to the original CharObj
@@ -137,7 +138,12 @@ public final class TableReflowBuilder {
         int headerHeight=headerLines==null?0:Math.max(1,rows.get(1)-rows.get(0));
         int cellHeight=dataHeight+headerHeight;
         int shiftX=tableLeft+12-cols.get(c);
-        Object cell=bctor.newInstance(tableLeft,stackTop,tableRight,stackTop+cellHeight,
+        // Keep the heading as its own Reflow block so its background can
+        // be highlighted independently from the data paragraph below it.
+        Object headerCell=headerLines==null?null:bctor.newInstance(
+            tableLeft,stackTop,tableRight,stackTop+headerHeight,
+            n(table,"layer"),HEADER_BACKGROUND_COLOR,1,n(table,"direction"),n(table,"wMode"));
+        Object cell=bctor.newInstance(tableLeft,stackTop+headerHeight,tableRight,stackTop+cellHeight,
             n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
 
         // A: repeat the corresponding column heading immediately before
@@ -148,7 +154,17 @@ public final class TableReflowBuilder {
           int headerShiftY=stackTop-rows.get(0);
           List<Object> headingWords=new ArrayList<Object>();
           for(List<Object> sourceWords:headerLines.values()) {
-            for(Object sourceWord:sourceWords) headingWords.add(copyWord(sourceWord,cl));
+            // Strip a source colon at the end of EACH original visual line.
+            // A colon on baseline N is not the last word after all baselines
+            // are flattened, so the previous global trailing-only pass could
+            // leave it behind and then append a second, vector-drawn colon.
+            List<Object> lineWords=new ArrayList<Object>();
+            for(Object sourceWord:sourceWords) lineWords.add(copyWord(sourceWord,cl));
+            Collections.sort(lineWords,new Comparator<Object>() {
+              public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
+            });
+            stripTrailingColons(lineWords);
+            headingWords.addAll(lineWords);
           }
           Collections.sort(headingWords,new Comparator<Object>() {
             public int compare(Object a,Object b) {
@@ -157,7 +173,6 @@ public final class TableReflowBuilder {
             }
           });
           for(Object w:headingWords) shiftWord(w,shiftX,headerShiftY);
-          stripTrailingColons(headingWords);
           if(!headingWords.isEmpty()) {
             int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
             for(Object w:headingWords) {
@@ -172,7 +187,7 @@ public final class TableReflowBuilder {
             Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
             markLineStart(headingWords.get(0));
             for(Object w:headingWords) addWord.invoke(newLine,w);
-            addLine.invoke(cell,newLine);
+            addLine.invoke(headerCell,newLine);
           }
         }
 
@@ -209,9 +224,14 @@ public final class TableReflowBuilder {
           for(Object w:dataWords) addWord.invoke(newLine,w);
           addLine.invoke(cell,newLine);
         }
+        if(headerCell!=null && !((Vector)f(headerCell,"objs").get(headerCell)).isEmpty()) {
+          SOURCE_BOUNDS.put(headerCell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
+              emittedCells==0?1:0,0,-Math.max(1,tableMarker)});
+          out.addElement(headerCell);
+        }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
           SOURCE_BOUNDS.put(cell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
-              emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
+              headerCell==null && emittedCells==0?1:0,emittedCells==totalCells-1?1:0,
               -Math.max(1,tableMarker)});
           out.addElement(cell);
           emittedCells++;
