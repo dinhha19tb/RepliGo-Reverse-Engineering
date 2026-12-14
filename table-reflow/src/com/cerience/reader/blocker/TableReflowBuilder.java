@@ -32,6 +32,9 @@ public final class TableReflowBuilder {
           out.addElement(b);
           Vector cells = split(b, owner.getClass().getClassLoader(), i + 1, src);
           if (cells != null) {
+            // Tag the original graphic block with the same invisible marker
+            // as its synthetic cells so long-press can crop the original table.
+            attachOriginalTableMarker(b, i + 1, owner.getClass().getClassLoader());
             for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
           }
         } else out.addElement(b);
@@ -329,6 +332,25 @@ public final class TableReflowBuilder {
       syncReflowSelection(sourceBlock);
     } catch(Throwable ignored) {
       // A frame or hit-marker failure must never break text reflow.
+    }
+  }
+
+  private static void attachOriginalTableMarker(Object table,int tableMarker,ClassLoader cl) {
+    try {
+      Vector objects=(Vector)f(table,"objs").get(table);
+      int marker=-Math.max(1,tableMarker);
+      for(int i=0;i<objects.size();i++) {
+        Object obj=objects.elementAt(i);
+        if(P.concat("PathColl").equals(obj.getClass().getName())
+            && n(obj,"area")==marker) return;
+      }
+      Class<?> pathColl=Class.forName(P+"PathColl",true,cl);
+      Object tag=makePathColl(n(table,"xBegin"),n(table,"yBegin"),
+          n(table,"xEnd"),n(table,"yEnd"),n(table,"layer"),0,cl);
+      f(tag,"area").setInt(tag,marker);
+      table.getClass().getMethod("AddPathColl",pathColl).invoke(table,tag);
+    } catch(Throwable ignored) {
+      // The source-table tag is optional; synthetic-cell rendering remains valid.
     }
   }
 
