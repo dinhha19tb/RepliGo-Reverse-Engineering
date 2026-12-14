@@ -79,15 +79,24 @@ public final class TableReflowBuilderTest {
     for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
     for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
     table.AddObj(line(150,new String[]{"A","B","C"}));
+    table.AddObj(line(165,new String[]{"bc","de","fg"}));
     table.AddObj(line(225,new String[]{"Abc","Ghi","Mno"}));
     table.AddObj(line(250,new String[]{"def","Jkl","Pqr"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
     check(out.size()==4,"three data cells expected for wrapped-line fixture, got "+out.size());
-    String[] expected={"Abcdef","GhiJkl","MnoPqr"};
+    String[] expected={"Abcdef","Ghide","Mnofg"};
     for(int i=0;i<3;i++) {
       BlockObj cell=(BlockObj)out.elementAt(i+1);
-      check(cell.objs.size()==2,"cell must have one heading line and one merged data line");
+      check(cell.objs.size()==2,"cell must have one merged heading line and one merged data line");
+      TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
+      String[] expectedHeadings={"Abc:","Bde:","Cfg:"};
+      check(expectedHeadings[i].equals(read(heading)),
+          "source heading soft-wrap must merge into one logical line; expected "+expectedHeadings[i]+" got "+read(heading));
+      check(countChar(read(heading),':')==1,"merged heading must contain exactly one colon: "+read(heading));
+      check((heading.firstWord.firstChar.flags&0x80)!=0,"merged heading must start one hard Reflow line");
+      for(WordObj w=heading.firstWord.nextWord;w!=null;w=w.nextWord)
+        check((w.firstChar.flags&0x80)==0,"a visual heading wrap must not force a new Reflow line");
       TextLineObj data=(TextLineObj)cell.objs.elementAt(1);
       check(expected[i].equals(read(data)),
           "source soft-wrap must be merged into one logical cell string; expected "+expected[i]+" got "+read(data));
