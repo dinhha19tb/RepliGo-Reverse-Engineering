@@ -37,7 +37,6 @@ public final class TableReflowBuilder {
       }
       return out;
     } catch (Throwable e) {
-      e.printStackTrace();
       try { return (Vector) f(owner, "blocks").get(owner); }
       catch (Throwable ignored) { return new Vector(); }
     }
@@ -332,7 +331,7 @@ public final class TableReflowBuilder {
     f(colon,"xEnd").setInt(colon,right);
     f(colon,"yBegin").setInt(colon,n(last,"yBegin"));
     f(colon,"yEnd").setInt(colon,n(last,"yEnd"));
-    f(colon,"baseline").setInt(colon,n(last,"baseline"));
+    try { f(colon,"baseline").setInt(colon,n(last,"baseline")); } catch(Throwable ignored) {}
     try {
       f(colon,"reflowXBegin").setInt(colon,left);
       f(colon,"reflowXEnd").setInt(colon,right);
