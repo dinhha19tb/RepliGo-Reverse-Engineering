@@ -159,6 +159,12 @@ public final class TableReflowBuilder {
               fs=n(w,"fontSize"); base=n(w,"baseline");
             }
             if(!headingWords.isEmpty()) {
+              // Render the repeated column heading as a label, not as part
+              // of the data sentence: append ':' to the final glyph so the
+              // heading reads "Heading:" on its own line.
+              Object lastHeadingWord=headingWords.get(headingWords.size()-1);
+              appendColon(lastHeadingWord,cl);
+              x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
               Object sourceLine=lines.get(0);
               Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
               for(Object w:headingWords) addWord.invoke(newLine,w);
@@ -308,6 +314,36 @@ public final class TableReflowBuilder {
     try { f(target,name).setInt(target,f(source,name).getInt(source)); }
     catch(Throwable ignored) {}
   }
+
+  private static void appendColon(Object word,ClassLoader cl) throws Exception {
+    Object last=f(word,"lastChar").get(word);
+    if(last==null) return;
+    Object colon=copyChar(last,cl);
+    // This is a formatting glyph, not a source-PDF character. Do not map its
+    // hit box back onto the original final character during selection sync.
+    SOURCE_CHARS.remove(colon);
+    f(colon,"unicodeValue").setChar(colon,':');
+    try { f(colon,"glyphValue").setChar(colon,':'); } catch(Throwable ignored) {}
+    int left=n(last,"xEnd");
+    int glyphWidth=Math.max(1,n(last,"xEnd")-n(last,"xBegin"));
+    int right=left+Math.max(1,glyphWidth/2);
+    f(colon,"xBegin").setInt(colon,left);
+    f(colon,"xEnd").setInt(colon,right);
+    f(colon,"yBegin").setInt(colon,n(last,"yBegin"));
+    f(colon,"yEnd").setInt(colon,n(last,"yEnd"));
+    f(colon,"baseline").setInt(colon,n(last,"baseline"));
+    try {
+      f(colon,"reflowXBegin").setInt(colon,left);
+      f(colon,"reflowXEnd").setInt(colon,right);
+      f(colon,"reflowYBegin").setInt(colon,n(last,"reflowYBegin"));
+      f(colon,"reflowYEnd").setInt(colon,n(last,"reflowYEnd"));
+    } catch(Throwable ignored) {}
+    f(last,"nextChar").set(last,colon);
+    f(colon,"prevChar").set(colon,last);
+    f(word,"lastChar").set(word,colon);
+    f(word,"xEnd").setInt(word,right);
+  }
+
 
   static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
     return firstCell || previousBottom<0 ? currentTop : previousBottom;
