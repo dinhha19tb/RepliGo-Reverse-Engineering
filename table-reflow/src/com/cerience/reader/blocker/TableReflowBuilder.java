@@ -174,24 +174,37 @@ public final class TableReflowBuilder {
           }
         }
 
-        // Place the original cell content after its repeated heading.
+        // A PDF cell may wrap a single logical sentence onto several source
+        // baselines merely because the original column is narrow. Do not
+        // preserve those visual wraps as hard Reflow line breaks: flatten all
+        // words in this cell into one logical TextLineObj, ordered top-to-
+        // bottom and then left-to-right. The Reflow engine will wrap them
+        // again using the phone's available width.
         int dataShiftY=stackTop+headerHeight-sourceTop;
-        for (Map.Entry<Integer,List<Object>> le:ce.getValue().entrySet()) {
-          List<Object> ws=le.getValue();
-          Collections.sort(ws,new Comparator<Object>() {
-            public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
-          });
+        List<Object> dataWords=new ArrayList<Object>();
+        for (List<Object> sourceWords:ce.getValue().values()) {
+          for (Object sourceWord:sourceWords) dataWords.add(copyWord(sourceWord,cl));
+        }
+        Collections.sort(dataWords,new Comparator<Object>() {
+          public int compare(Object a,Object b) {
+            int dy=n(a,"yBegin")-n(b,"yBegin");
+            return dy!=0?dy:n(a,"xBegin")-n(b,"xBegin");
+          }
+        });
+        if(!dataWords.isEmpty()) {
           int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
-          for (Object w:ws) {
+          for(Object w:dataWords) {
             shiftWord(w,shiftX,dataShiftY);
             x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
             x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
-            fs=n(w,"fontSize"); base=n(w,"baseline");
+            fs=n(w,"fontSize");
           }
+          base=n(dataWords.get(0),"baseline");
           Object sourceLine=lines.get(0);
           Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
-          if(!ws.isEmpty()) markLineStart(ws.get(0));
-          for (Object w:ws) addWord.invoke(newLine,w);
+          // Only the beginning of the cell is a hard paragraph boundary.
+          markLineStart(dataWords.get(0));
+          for(Object w:dataWords) addWord.invoke(newLine,w);
           addLine.invoke(cell,newLine);
         }
         if (!((Vector)f(cell,"objs").get(cell)).isEmpty()) {
@@ -347,6 +360,9 @@ public final class TableReflowBuilder {
   private static void appendColon(Object word,ClassLoader cl,Vector sourceBlocks) throws Exception {
     Object last=f(word,"lastChar").get(word);
     if(last==null) return;
+    // A source heading may already contain a real colon. Never append a
+    // second punctuation mark to headings that are already correctly formed.
+    if(f(last,"unicodeValue").getChar(last)==':') return;
     Object colon=copyChar(last,cl);
     SOURCE_CHARS.remove(colon);
     f(colon,"unicodeValue").setChar(colon,':');
