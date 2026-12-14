@@ -37,6 +37,7 @@ public final class TableReflowBuilder {
       }
       return out;
     } catch (Throwable e) {
+      e.printStackTrace();
       try { return (Vector) f(owner, "blocks").get(owner); }
       catch (Throwable ignored) { return new Vector(); }
     }
