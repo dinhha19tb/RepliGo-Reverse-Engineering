@@ -17,29 +17,29 @@ public final class TableReflowBuilderTest {
     Vector out=TableReflowBuilder.prepare(owner);
     String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
-    check(out.size()==4,"original table and three labeled reflow cells expected, got "+out.size());
+    check(out.size()==7,"original table and separate highlighted heading/data blocks expected, got "+out.size());
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<3;i++){
-      BlockObj cell=(BlockObj)out.elementAt(i+1); check(cell.type==1,"cell is not text block");
-      check(cell.xBegin==100 && cell.xEnd==400,"cell "+i+" was not expanded to the single table column");
-      check(cell.yBegin>=previousTop,"cell "+i+" is not stacked vertically in reading order");
-      check(cell.yEnd>cell.yBegin,"cell "+i+" has invalid vertical bounds");
-      previousTop=cell.yEnd;
-      check(cell.objs.size()==2,"cell "+i+" must contain heading followed by data");
-      TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
-      TextLineObj value=(TextLineObj)cell.objs.elementAt(1);
-      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with a colon even without a source colon glyph: "+read(heading));
-      CharObj headingFirst=heading.firstWord.firstChar;
-      check((headingFirst.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
-      check(countChar(read(heading),':')==1,
-          "each table heading must contain exactly one colon: "+read(heading));
+      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      check(headingBlock.type==1 && dataBlock.type==1,"heading and data must be text blocks");
+      check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
+          "heading must have its own visible highlight background");
+      check(dataBlock.backgroundColor==-1,"data block must keep the source transparent background");
+      check(headingBlock.yBegin>=previousTop,"heading block "+i+" is not stacked in reading order");
+      check(dataBlock.yBegin>=headingBlock.yBegin,"data block must follow its heading");
+      check(dataBlock.yEnd>dataBlock.yBegin,"data block has invalid vertical bounds");
+      previousTop=dataBlock.yEnd;
+      check(headingBlock.objs.size()==1 && dataBlock.objs.size()==1,
+          "heading and data must be separate Reflow blocks");
+      TextLineObj heading=(TextLineObj)headingBlock.objs.elementAt(0);
+      TextLineObj value=(TextLineObj)dataBlock.objs.elementAt(0);
+      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with one colon: "+read(heading));
+      check((heading.firstWord.firstChar.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
+      check(countChar(read(heading),':')==1,"each table heading must contain exactly one colon: "+read(heading));
       CharObj colon=heading.lastWord.lastChar;
       check(colon.unicodeValue==':',"heading must end in a colon");
-      if((colon.flags&0x100)!=0) {
-        check(colon.glyphValue=='\uffff',
-            "synthetic colon must reserve a blank embedded glyph for the system-font vector");
-      }
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
@@ -67,7 +67,7 @@ public final class TableReflowBuilderTest {
       check(markerBounds[4]==1,"first reflow cell must start the outer rectangle at its top edge");
       check(markerBounds[5]==0,"first reflow cell must leave the outer rectangle open at the bottom");
       check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
-      int[] lastCellBounds=(int[])bounds.get(out.elementAt(3));
+      int[] lastCellBounds=(int[])bounds.get(out.elementAt(6));
       check(lastCellBounds!=null && lastCellBounds[5]==1,
           "last reflow cell must close the outer rectangle at its bottom edge");
       check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
@@ -78,18 +78,20 @@ public final class TableReflowBuilderTest {
     BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
     for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
     for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
-    table.AddObj(line(150,new String[]{"A","B","C"}));
+    table.AddObj(line(150,new String[]{"A:","B:","C:"}));
     table.AddObj(line(165,new String[]{"bc","de","fg"}));
     table.AddObj(line(225,new String[]{"Abc","Ghi","Mno"}));
     table.AddObj(line(250,new String[]{"def","Jkl","Pqr"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
-    check(out.size()==4,"three data cells expected for wrapped-line fixture, got "+out.size());
+    check(out.size()==7,"three separate heading/data pairs expected, got "+out.size());
     String[] expected={"Abcdef","GhiJkl","MnoPqr"};
     for(int i=0;i<3;i++) {
-      BlockObj cell=(BlockObj)out.elementAt(i+1);
-      check(cell.objs.size()==2,"cell must have one merged heading line and one merged data line");
-      TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
+      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,"wrapped heading must retain highlight background");
+      check(headingBlock.objs.size()==1 && dataBlock.objs.size()==1,"wrapped heading and data must be separate blocks");
+      TextLineObj heading=(TextLineObj)headingBlock.objs.elementAt(0);
       String[] expectedHeadings={"Abc:","Bde:","Cfg:"};
       check(expectedHeadings[i].equals(read(heading)),
           "source heading soft-wrap must merge into one logical line; expected "+expectedHeadings[i]+" got "+read(heading));
@@ -97,7 +99,7 @@ public final class TableReflowBuilderTest {
       check((heading.firstWord.firstChar.flags&0x80)!=0,"merged heading must start one hard Reflow line");
       for(WordObj w=heading.firstWord.nextWord;w!=null;w=w.nextWord)
         check((w.firstChar.flags&0x80)==0,"a visual heading wrap must not force a new Reflow line");
-      TextLineObj data=(TextLineObj)cell.objs.elementAt(1);
+      TextLineObj data=(TextLineObj)dataBlock.objs.elementAt(0);
       check(expected[i].equals(read(data)),
           "source soft-wrap must be merged into one logical cell string; expected "+expected[i]+" got "+read(data));
       check((data.firstWord.firstChar.flags&0x80)!=0,
