@@ -14,6 +14,11 @@ public final class TableReflowBuilderTest {
     table.AddObj(line(150,new String[]{"STT","Dấu hiệu","Tiêu chuẩn"}));
     table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
     owner.blocks.addElement(table);
+    // A real PDF font glyph for ':' elsewhere on the page is reused by the
+    // synthetic repeated heading; never invent a font-specific glyph code.
+    BlockObj punctuationSource=new BlockObj(0,0,20,20,0,-1,1,0,0);
+    punctuationSource.AddObj(line(10,new String[]{":"}));
+    owner.blocks.addElement(punctuationSource);
     Vector out=TableReflowBuilder.prepare(owner);
     String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
@@ -33,7 +38,7 @@ public final class TableReflowBuilderTest {
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
-    check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
+    check(owner.blocks.size()==2 && table.objs.size()==9,"source page objects were mutated");
     int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
     check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
     check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
