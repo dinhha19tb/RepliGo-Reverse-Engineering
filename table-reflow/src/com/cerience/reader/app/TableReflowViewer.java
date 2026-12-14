@@ -88,40 +88,42 @@ public final class TableReflowViewer {
       // The marker bounds are in the ORIGINAL PDF page coordinate space.
       // Never pass them through RenderView.getScreenRect(): in Reflow that
       // matrix maps the reflowed layout, not the original PDF page.
-      Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
-      if (pageBitmap == null) return false;
-
-      // Page dimensions live on CpdfRender.PageCache, not CpdfRender.
-      Object pageCache = field(pdf, "pageCache");
-      int pdfWidth = ((Number)call(pageCache, "getPageWidth", new Class<?>[]{int.class}, page)).intValue();
-      int pdfHeight = ((Number)call(pageCache, "getPageHeight", new Class<?>[]{int.class}, page)).intValue();
-      int bw = ((Number)call(pageBitmap, "getWidth", new Class<?>[0])).intValue();
-      int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
-      if (pdfWidth <= 0 || pdfHeight <= 0 || bw <= 0 || bh <= 0) return false;
-
-      int leftPdf = hit[2], topPdf = hit[3], rightPdf = hit[4], bottomPdf = hit[5];
-      int left = (int)((long)leftPdf * bw / pdfWidth);
-      int top = (int)((long)topPdf * bh / pdfHeight);
-      int right = (int)(((long)rightPdf * bw + pdfWidth - 1) / pdfWidth);
-      int bottom = (int)(((long)bottomPdf * bh + pdfHeight - 1) / pdfHeight);
-      left = Math.max(0, Math.min(bw, left));
-      top = Math.max(0, Math.min(bh, top));
-      right = Math.max(0, Math.min(bw, right));
-      bottom = Math.max(0, Math.min(bh, bottom));
-      if (right <= left || bottom <= top) return false;
-
       Class<?> bitmap = Class.forName("android.graphics.Bitmap", true, cl);
-      Object crop = bitmap.getMethod("createBitmap", bitmap, int.class, int.class, int.class, int.class)
-          .invoke(null, pageBitmap, left, top, right-left, bottom-top);
-      if (crop == null) return false;
+      Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
+      if (pageBitmap != null) {
+        // Prefer the original PDF page bitmap when the page cache has one.
+        Object pageCache = field(pdf, "pageCache");
+        int pdfWidth = ((Number)call(pageCache, "getPageWidth", new Class<?>[]{int.class}, page)).intValue();
+        int pdfHeight = ((Number)call(pageCache, "getPageHeight", new Class<?>[]{int.class}, page)).intValue();
+        int bw = ((Number)call(pageBitmap, "getWidth", new Class<?>[0])).intValue();
+        int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
+        if (pdfWidth > 0 && pdfHeight > 0 && bw > 0 && bh > 0) {
+          int leftPdf = hit[2], topPdf = hit[3], rightPdf = hit[4], bottomPdf = hit[5];
+          int left = (int)((long)leftPdf * bw / pdfWidth);
+          int top = (int)((long)topPdf * bh / pdfHeight);
+          int right = (int)(((long)rightPdf * bw + pdfWidth - 1) / pdfWidth);
+          int bottom = (int)(((long)bottomPdf * bh + pdfHeight - 1) / pdfHeight);
+          left = Math.max(0, Math.min(bw, left));
+          top = Math.max(0, Math.min(bh, top));
+          right = Math.max(0, Math.min(bw, right));
+          bottom = Math.max(0, Math.min(bh, bottom));
+          if (right > left && bottom > top) {
+            Object crop = bitmap.getMethod("createBitmap", bitmap, int.class, int.class, int.class, int.class)
+                .invoke(null, pageBitmap, left, top, right-left, bottom-top);
+            if (crop != null) {
+              showViewer(view, crop, cl);
+              return true;
+            }
+          }
+        }
+      }
 
-      Object context = call(view, "getContext", new Class<?>[0]);
-      Class<?> dialog = Class.forName("com.cerience.reader.app.BlockZoomDialog", true, cl);
-      Method showViewer = dialog.getDeclaredMethod("showViewer",
-          Class.forName("android.content.Context", true, cl), bitmap, int.class);
-      showViewer.setAccessible(true);
-      showViewer.invoke(null, context, crop, 3);
-      return true;
+      // Reflow mode may not retain the original PDF page bitmap in PageCache.
+      // Crop the tagged original table graphic from the current Reflow canvas,
+      // never the synthetic one-cell border block.
+      if (showOriginalTableFromReflow(view, rc, blocks, hit[0], page, bitmap, cl)) return true;
+      logFailure("Original table bitmap unavailable (page=" + page + ", marker=" + hit[0] + ")", null);
+      return false;
     } catch (Throwable failure) {
       synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
       logFailure("Table Reflow viewer failed", failure);
@@ -341,6 +343,67 @@ public final class TableReflowViewer {
       }
     }
     return null;
+  }
+
+  private static boolean showOriginalTableFromReflow(Object view,Object rc,Vector blocks,
+      int marker,int page,Class<?> bitmap,ClassLoader cl) throws Exception {
+    Object original = findOriginalTableBlock(blocks, marker);
+    if (original == null) return false;
+    Object canvasBitmap = field(rc, "bm");
+    if (canvasBitmap == null) return false;
+
+    Class<?> rectClass = Class.forName("com.cerience.reader.render.XYRect", true, cl);
+    int x = number(field(original,"xBegin"));
+    int y = number(field(original,"yBegin"));
+    int right = number(field(original,"xEnd"));
+    int bottom = number(field(original,"yEnd"));
+    if (right <= x || bottom <= y) return false;
+    Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
+        .newInstance(x,y,right-x,bottom-y);
+    Object screenRect = call(view, "getScreenRect",
+        new Class<?>[]{int.class,rectClass}, page, blockRect);
+    if (screenRect == null) return false;
+
+    int bw = ((Number)call(canvasBitmap,"getWidth",new Class<?>[0])).intValue();
+    int bh = ((Number)call(canvasBitmap,"getHeight",new Class<?>[0])).intValue();
+    int left = Math.max(0, Math.min(bw, number(field(screenRect,"left"))));
+    int top = Math.max(0, Math.min(bh, number(field(screenRect,"top"))));
+    int screenRight = Math.max(0, Math.min(bw, number(field(screenRect,"right"))));
+    int screenBottom = Math.max(0, Math.min(bh, number(field(screenRect,"bottom"))));
+    if (screenRight <= left || screenBottom <= top) return false;
+
+    Object crop = bitmap.getMethod("createBitmap",bitmap,int.class,int.class,int.class,int.class)
+        .invoke(null,canvasBitmap,left,top,screenRight-left,screenBottom-top);
+    if (crop == null) return false;
+    showViewer(view,crop,cl);
+    return true;
+  }
+
+  private static Object findOriginalTableBlock(Vector blocks,int marker) throws Exception {
+    if (blocks == null) return null;
+    // The untouched source table is emitted before its synthetic cells and
+    // their frame blocks, so the first matching type-3 block is the original.
+    for (int i=0;i<blocks.size();i++) {
+      Object block=blocks.elementAt(i);
+      if (number(field(block,"type")) != 3) continue;
+      Vector objs=(Vector)field(block,"objs");
+      if (objs == null) continue;
+      for (int j=0;j<objs.size();j++) {
+        Object obj=objs.elementAt(j);
+        if (isPathColl(obj) && number(field(obj,"area")) == marker) return block;
+      }
+    }
+    return null;
+  }
+
+  private static void showViewer(Object view,Object crop,ClassLoader cl) throws Exception {
+    Object context=call(view,"getContext",new Class<?>[0]);
+    Class<?> bitmap=Class.forName("android.graphics.Bitmap",true,cl);
+    Class<?> dialog=Class.forName("com.cerience.reader.app.BlockZoomDialog",true,cl);
+    Method showViewer=dialog.getDeclaredMethod("showViewer",
+        Class.forName("android.content.Context",true,cl),bitmap,int.class);
+    showViewer.setAccessible(true);
+    showViewer.invoke(null,context,crop,3);
   }
 
   private static Object blockRect(int[] hit, ClassLoader cl) throws Exception {
