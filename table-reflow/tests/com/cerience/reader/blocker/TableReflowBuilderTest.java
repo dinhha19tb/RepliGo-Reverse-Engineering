@@ -37,7 +37,7 @@ public final class TableReflowBuilderTest {
       CharObj colon=heading.lastWord.lastChar;
       check(colon.unicodeValue==':',"heading must end in a colon");
       if((colon.flags&0x100)!=0) {
-        check(colon.glyphValue=='\\uffff',
+        check(colon.glyphValue=='\uffff',
             "synthetic colon must reserve a blank embedded glyph for the system-font vector");
       }
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
