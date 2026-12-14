@@ -437,9 +437,17 @@ public final class TableReflowViewer {
   }
 
   private static Object call(Object target,String name,Class<?>[] signature,Object... args) throws Exception {
-    Method m=target.getClass().getMethod(name,signature);
-    m.setAccessible(true);
-    return m.invoke(target,args);
+    Class<?> type=target.getClass();
+    while(type!=null) {
+      try {
+        Method m=type.getDeclaredMethod(name,signature);
+        m.setAccessible(true);
+        return m.invoke(target,args);
+      } catch(NoSuchMethodException ignored) {
+        type=type.getSuperclass();
+      }
+    }
+    throw new NoSuchMethodException(target.getClass().getName()+"."+name);
   }
 
   private static Object field(Object target,String name) throws Exception {
