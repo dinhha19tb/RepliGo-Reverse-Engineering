@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - table-zoom-reflow
+      - table-zoom-reflow-2
   workflow_dispatch:
 
 permissions:
