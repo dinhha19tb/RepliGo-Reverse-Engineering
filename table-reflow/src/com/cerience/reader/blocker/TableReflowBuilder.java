@@ -401,7 +401,7 @@ public final class TableReflowBuilder {
           for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
             int flags=n(ch,"flags");
             if((flags&SYSTEM_COLON)==0) continue;
-            int x=n(ch,"reflowXBegin), yTop=n(ch,"reflowYBegin");
+            int x=n(ch,"reflowXBegin"), yTop=n(ch,"reflowYBegin");
             int width=Math.max(2,n(ch,"reflowXEnd")-x);
             int height=Math.max(4,n(ch,"reflowYEnd")-yTop);
             float textSize=Math.max(6.0f,height*1.15f);
