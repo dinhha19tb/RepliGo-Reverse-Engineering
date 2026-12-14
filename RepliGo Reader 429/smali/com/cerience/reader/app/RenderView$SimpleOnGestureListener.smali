@@ -1951,17 +1951,8 @@
 
     .line 5447
     :cond_2
-    # Table cells use the same single-tap dispatch as all other Reflow
-    # content, including navigation and overlay/full-screen controls.
-    move-object/from16 v0, p0
-    iget-object v12, v0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
-    move-object/from16 v0, p1
-    invoke-static {v12, v0}, Lcom/cerience/reader/app/TableReflowViewer;->selectWord(Ljava/lang/Object;Ljava/lang/Object;)Z
-    move-result v12
-    if-eqz v12, :table_tap_not_selected
-    const/4 v12, 0x1
-    goto :goto_0
-    :table_tap_not_selected
+    # Do not intercept taps in synthetic table cells. Let the complete
+    # native RepliGo tap dispatcher handle them, exactly like surrounding text.
     move-object/from16 v0, p0
 
     iget-object v12, v0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
