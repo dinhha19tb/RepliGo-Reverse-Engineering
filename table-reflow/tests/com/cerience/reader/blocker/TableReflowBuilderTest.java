@@ -33,7 +33,7 @@ public final class TableReflowBuilderTest {
       CharObj headingFirst=heading.firstWord.firstChar;
       check((headingFirst.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
       CharObj colon=heading.lastWord.lastChar;
-      check(colon.unicodeValue==':' && colon.glyphValue==' ' && (colon.flags&0x100)!=0,
+      check(colon.unicodeValue==':' && colon.glyphValue=='\uffff' && (colon.flags&0x100)!=0,
           "colon must use semantic Unicode, a blank embedded glyph, and system-font vector marker");
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
