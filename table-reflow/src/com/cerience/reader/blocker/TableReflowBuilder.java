@@ -294,8 +294,10 @@ public final class TableReflowBuilder {
       if(source[4]==1)
         addPath.invoke(frameBlock,makePathColl(left,top,right,top+2,layer,color,cl));
 
-      // Draw generated ':' glyphs after the text using Android sans-serif.
-      appendSystemColonPath(frameBlock,sourceBlock,cl);
+      // The semantic ':' is already emitted by RepliGo's TextObj renderer.
+      // Do not overlay a second Android Path glyph: that produced the visually
+      // mismatched '::' pair. appendColon() keeps the punctuation in the same
+      // TextObj/font run as the bold header text.
 
       // makeReflowBlocks has already inserted the text cell. Append the
       // graphic frame immediately after it so calcReflow creates a drawable
