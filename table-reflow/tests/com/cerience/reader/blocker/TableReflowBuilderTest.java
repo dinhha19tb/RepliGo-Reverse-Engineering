@@ -85,7 +85,7 @@ public final class TableReflowBuilderTest {
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
     check(out.size()==4,"three data cells expected for wrapped-line fixture, got "+out.size());
-    String[] expected={"Abcdef","Ghide","Mnofg"};
+    String[] expected={"Abcdef","GhiJkl","MnoPqr"};
     for(int i=0;i<3;i++) {
       BlockObj cell=(BlockObj)out.elementAt(i+1);
       check(cell.objs.size()==2,"cell must have one merged heading line and one merged data line");
