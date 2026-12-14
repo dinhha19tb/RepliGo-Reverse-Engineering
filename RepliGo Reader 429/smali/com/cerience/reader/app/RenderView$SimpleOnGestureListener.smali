@@ -1951,8 +1951,8 @@
 
     .line 5447
     :cond_2
-    # Table Reflow: a single tap selects the word under the finger. The helper
-    # first verifies the synthetic table marker; ordinary taps keep native behavior.
+    # Table cells use the same single-tap dispatch as all other Reflow
+    # content, including navigation and overlay/full-screen controls.
     move-object/from16 v0, p0
     iget-object v12, v0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
     move-object/from16 v0, p1
