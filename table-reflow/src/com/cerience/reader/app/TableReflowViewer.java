@@ -131,6 +131,96 @@ public final class TableReflowViewer {
     }
   }
 
+
+  /**
+   * A tap on a synthetic table cell selects the word under the finger using
+   * RepliGo's native ObjRange/selection renderer. Returning false leaves all
+   * non-table taps to the normal link, annotation and overlay-bar handlers.
+   */
+  public static boolean selectWord(Object view, Object event) {
+    if (view == null || event == null) return false;
+    try {
+      Object state = call(view, "getRenderState", new Class<?>[0]);
+      if (state == null) return false;
+      Object pdf = field(state, "pdfRender");
+      if (pdf == null) return false;
+      float sx = ((Number)call(event, "getX", new Class<?>[0])).floatValue();
+      float sy = ((Number)call(event, "getY", new Class<?>[0])).floatValue();
+      ClassLoader cl = view.getClass().getClassLoader();
+      int activePage = number(field(state, "pageNum"));
+      int pointPage = 0;
+      Object rc = field(state, "rc");
+      if (rc != null) {
+        try {
+          Class<?> xyPoint = Class.forName("com.cerience.reader.render.XYPoint", true, cl);
+          Object screenPoint = xyPoint.getConstructor(int.class, int.class)
+              .newInstance(Math.round(sx), Math.round(sy));
+          pointPage = ((Number)call(rc, "getPageFromPoint",
+              new Class<?>[]{xyPoint}, screenPoint)).intValue();
+        } catch (Throwable ignored) {}
+      }
+
+      int[] candidates = new int[]{activePage, pointPage};
+      int page = 0;
+      Object pagePoint = null;
+      for (int i = 0; i < candidates.length; i++) {
+        int candidate = candidates[i];
+        if (candidate <= 0 || (i == 1 && candidate == candidates[0])) continue;
+        Object candidatePoint = call(view, "getPagePoint",
+            new Class<?>[]{int.class, float.class, float.class}, candidate, sx, sy);
+        if (candidatePoint == null) continue;
+        Vector blocks = (Vector)call(pdf, "getReflowBlocks",
+            new Class<?>[]{int.class}, candidate);
+        if (blocks == null || blocks.isEmpty()) continue;
+        if (findMarker(blocks, number(field(candidatePoint, "x")),
+            number(field(candidatePoint, "y"))) != null) {
+          page = candidate;
+          pagePoint = candidatePoint;
+          break;
+        }
+      }
+      if (pagePoint == null) return false;
+
+      boolean readMode = bool(field(state, "readMode"));
+      Class<?> pointClass = pagePoint.getClass();
+      Object range = call(pdf, "getObjRangeFromPoints",
+          new Class<?>[]{pointClass, pointClass, boolean.class, boolean.class,
+              boolean.class, boolean.class, int.class},
+          pagePoint, pagePoint, false, readMode, false, true, page);
+      if (range == null) return false;
+
+      setField(view, "selectionRange", range);
+      setField(view, "selectionMode", Integer.valueOf(2));
+      setField(view, "selectionTool", Integer.valueOf(0));
+      setField(view, "selectionBlockObj", null);
+      call(view, "invalidate", new Class<?>[0]);
+      call(view, "startActionMode", new Class<?>[0]);
+      return true;
+    } catch (Throwable failure) {
+      logFailure("Table Reflow tap selection failed", failure);
+      return false;
+    }
+  }
+
+  private static void setField(Object target, String name, Object value) throws Exception {
+    Class<?> type = target.getClass();
+    while (type != null) {
+      try {
+        Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        if (f.getType() == int.class && value instanceof Number) {
+          f.setInt(target, ((Number)value).intValue());
+        } else {
+          f.set(target, value);
+        }
+        return;
+      } catch (NoSuchFieldException ignored) {
+        type = type.getSuperclass();
+      }
+    }
+    throw new NoSuchFieldException(name);
+  }
+
   private static void logMiss(int page, int x, int y, Vector blocks) {
     try {
       StringBuilder details = new StringBuilder();
