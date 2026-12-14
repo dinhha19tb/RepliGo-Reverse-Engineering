@@ -29,7 +29,7 @@ public final class TableReflowBuilder {
           // zoom behavior; the synthetic cell blocks are appended directly
           // after it as a second, mobile-friendly table.
           out.addElement(b);
-          Vector cells = split(b, owner.getClass().getClassLoader(), i + 1);
+          Vector cells = split(b, owner.getClass().getClassLoader(), i + 1, src);
           if (cells != null) {
             for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
           }
@@ -42,7 +42,7 @@ public final class TableReflowBuilder {
     }
   }
 
-  private static Vector split(Object table, ClassLoader cl, int tableMarker) throws Exception {
+  private static Vector split(Object table, ClassLoader cl, int tableMarker, Vector sourceBlocks) throws Exception {
     Vector objects = (Vector) f(table, "objs").get(table);
     List<Object> lines = new ArrayList<Object>();
     List<Integer> vx = new ArrayList<Integer>(), hy = new ArrayList<Integer>();
@@ -163,7 +163,7 @@ public final class TableReflowBuilder {
               // of the data sentence: append ':' to the final glyph so the
               // heading reads "Heading:" on its own line.
               Object lastHeadingWord=headingWords.get(headingWords.size()-1);
-              appendColon(lastHeadingWord,cl);
+              appendColon(lastHeadingWord,cl,sourceBlocks);
               x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
               Object sourceLine=lines.get(0);
               Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
@@ -315,15 +315,24 @@ public final class TableReflowBuilder {
     catch(Throwable ignored) {}
   }
 
-  private static void appendColon(Object word,ClassLoader cl) throws Exception {
+  /**
+   * Append a colon using the PDF font's real glyph code. unicodeValue is the
+   * extracted Unicode character, but glyphValue is a font-specific character
+   * code; writing ':' into glyphValue directly can draw an unrelated glyph
+   * (for example Vietnamese 'ơ') in embedded PDF fonts.
+   */
+  private static void appendColon(Object word,ClassLoader cl,Vector sourceBlocks) throws Exception {
     Object last=f(word,"lastChar").get(word);
     if(last==null) return;
-    Object colon=copyChar(last,cl);
-    // This is a formatting glyph, not a source-PDF character. Do not map its
-    // hit box back onto the original final character during selection sync.
+    Object colonSource=findColonSource(sourceBlocks,last);
+    // If the source PDF contains no colon glyph at all, do not substitute an
+    // arbitrary font code. A missing punctuation mark is safer than corrupt
+    // Vietnamese text with a visually unrelated glyph.
+    if(colonSource==null) return;
+    Object colon=copyChar(colonSource,cl);
     SOURCE_CHARS.remove(colon);
     f(colon,"unicodeValue").setChar(colon,':');
-    try { f(colon,"glyphValue").setChar(colon,':'); } catch(Throwable ignored) {}
+    // Keep glyphValue and textObj from the genuine source colon glyph.
     int left=n(last,"xEnd");
     int glyphWidth=Math.max(1,n(last,"xEnd")-n(last,"xBegin"));
     int right=left+Math.max(1,glyphWidth/2);
@@ -344,6 +353,37 @@ public final class TableReflowBuilder {
     f(word,"xEnd").setInt(word,right);
   }
 
+  private static Object findColonSource(Vector sourceBlocks,Object preferredLast) {
+    Object preferredText=null;
+    try { preferredText=f(preferredLast,"textObj").get(preferredLast); } catch(Throwable ignored) {}
+    Object preferredFont=null;
+    try { preferredFont=f(preferredText,"fontObj").get(preferredText); } catch(Throwable ignored) {}
+    Object preferredGfx=null;
+    try { preferredGfx=f(preferredFont,"gfxFont").get(preferredFont); } catch(Throwable ignored) {}
+    Object fallback=null;
+    if(sourceBlocks==null) return null;
+    for(int bi=0;bi<sourceBlocks.size();bi++) {
+      Object block=sourceBlocks.elementAt(bi);
+      try {
+        Vector objects=(Vector)f(block,"objs").get(block);
+        for(int oi=0;oi<objects.size();oi++) {
+          Object line=objects.elementAt(oi);
+          if(!line.getClass().getName().equals(P+"TextLineObj")) continue;
+          for(Object w=f(line,"firstWord").get(line);w!=null;w=f(w,"nextWord").get(w)) {
+            for(Object ch=f(w,"firstChar").get(w);ch!=null;ch=f(ch,"nextChar").get(ch)) {
+              if(f(ch,"unicodeValue").getChar(ch)!=':') continue;
+              if(fallback==null) fallback=ch;
+              Object text=f(ch,"textObj").get(ch);
+              Object font=f(text,"fontObj").get(font);
+              Object gfx=f(font,"gfxFont").get(font);
+              if(preferredGfx!=null && gfx==preferredGfx) return ch;
+            }
+          }
+        }
+      } catch(Throwable ignored) {}
+    }
+    return fallback;
+  }
 
   static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
     return firstCell || previousBottom<0 ? currentTop : previousBottom;
