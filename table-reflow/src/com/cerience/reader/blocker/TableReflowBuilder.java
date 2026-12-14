@@ -350,7 +350,7 @@ public final class TableReflowBuilder {
     Object colon=copyChar(last,cl);
     SOURCE_CHARS.remove(colon);
     f(colon,"unicodeValue").setChar(colon,':');
-    try { f(colon,"glyphValue").setChar(colon,' '); } catch(Throwable ignored) {}
+    try { f(colon,"glyphValue").setChar(colon,'\uffff'); } catch(Throwable ignored) {}
     int left=n(last,"xEnd");
     int advance=Math.max(2,n(last,"fontSize")/3);
     int right=left+advance;
