@@ -376,7 +376,6 @@ public final class TableReflowBuilder {
       Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
       Class<?> paintClass=Class.forName("android.graphics.Paint",true,cl);
       Class<?> typefaceClass=Class.forName("android.graphics.Typeface",true,cl);
-      Class<?> rectFClass=Class.forName("android.graphics.RectF",true,cl);
       Object typeface=typefaceClass.getMethod("create",String.class,int.class)
           .invoke(null,"sans-serif",0);
       Object paint=paintClass.getConstructor().newInstance();
@@ -409,8 +408,9 @@ public final class TableReflowBuilder {
             Object path=pathClass.getConstructor().newInstance();
             float baseline=yTop+height*0.88f;
             getTextPath.invoke(paint,glyph,0,1,(float)x,baseline,path);
-            Object bounds=new XYBounds(rectFClass,pathClass,path,x,yTop,width,height).make(cl);
-            Object pathObj=pathCtor.newInstance(bounds,0xff222222,0.0f,path,0,5,null,null,null);
+            Object bounds=rectClass.getConstructor(int.class,int.class,int.class,int.class)
+                .newInstance(x,yTop,width,height);
+            Object pathObj=pathCtor.newInstance(bounds,0xff222222,0.0f,path,1,1,null,null,null);
             Object coll=collCtor.newInstance(pathObj,false,false,n(sourceBlock,"layer"));
             addPath.invoke(frameBlock,coll);
           }
@@ -418,26 +418,6 @@ public final class TableReflowBuilder {
       }
     } catch(Throwable ignored) {
       // Punctuation drawing must not make the page's normal Reflow fail.
-    }
-  }
-
-  private static final class XYBounds {
-    final Class<?> rectFClass,pathClass; final Object path; final int x,y,w,h;
-    XYBounds(Class<?> r,Class<?> p,Object path,int x,int y,int w,int h) {
-      rectFClass=r;pathClass=p;this.path=path;this.x=x;this.y=y;this.w=w;this.h=h;
-    }
-    Object make(ClassLoader cl) throws Exception {
-      Object rectF=rectFClass.getConstructor().newInstance();
-      pathClass.getMethod("computeBounds",rectFClass,boolean.class).invoke(path,rectF,true);
-      float l=((Number)rectFClass.getField("left").get(rectF)).floatValue();
-      float t=((Number)rectFClass.getField("top").get(rectF)).floatValue();
-      float r=((Number)rectFClass.getField("right").get(rectF)).floatValue();
-      float b=((Number)rectFClass.getField("bottom").get(rectF)).floatValue();
-      int left=Math.min(x,(int)Math.floor(l)), top=Math.min(y,(int)Math.floor(t));
-      int right=Math.max(x+w,(int)Math.ceil(r)), bottom=Math.max(y+h,(int)Math.ceil(b));
-      return Class.forName("com.cerience.reader.render.XYRect",true,cl)
-          .getConstructor(int.class,int.class,int.class,int.class)
-          .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
     }
   }
 
