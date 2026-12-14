@@ -1642,11 +1642,14 @@
 .end method
 
 .method public onLongPress(Landroid/view/MotionEvent;)V
-    .locals 0
+    .locals 1
     .param p1, "e"    # Landroid/view/MotionEvent;
 
     .prologue
-    .line 5380
+    # table-zoom: open image/table viewer only after a long press.
+    iget-object v0, p0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
+    invoke-static {v0, p1}, Lcom/cerience/reader/app/BlockZoomDialog;->show(Lcom/cerience/reader/app/RenderView;Landroid/view/MotionEvent;)Z
+    move-result v0
     return-void
 .end method
 
