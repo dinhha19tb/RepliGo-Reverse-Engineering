@@ -144,33 +144,35 @@ public final class TableReflowBuilder {
         // this cell's data. Clone it for each occurrence so each row has
         // independent coordinates and source-character selection mappings.
         if(headerLines!=null) {
+          // Merge soft-wrapped source baselines for the heading just as for cell data.
           int headerShiftY=stackTop-rows.get(0);
-          for(Map.Entry<Integer,List<Object>> he:headerLines.entrySet()) {
-            List<Object> headingWords=new ArrayList<Object>();
-            for(Object originalWord:he.getValue()) headingWords.add(copyWord(originalWord,cl));
-            Collections.sort(headingWords,new Comparator<Object>() {
-              public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
-            });
-            int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
+          List<Object> headingWords=new ArrayList<Object>();
+          for(List<Object> sourceWords:headerLines.values()) {
+            for(Object sourceWord:sourceWords) headingWords.add(copyWord(sourceWord,cl));
+          }
+          Collections.sort(headingWords,new Comparator<Object>() {
+            public int compare(Object a,Object b) {
+              int dy=n(a,"yBegin")-n(b,"yBegin");
+              return dy!=0?dy:n(a,"xBegin")-n(b,"xBegin");
+            }
+          });
+          for(Object w:headingWords) shiftWord(w,shiftX,headerShiftY);
+          stripTrailingColons(headingWords);
+          if(!headingWords.isEmpty()) {
+            int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
             for(Object w:headingWords) {
-              shiftWord(w,shiftX,headerShiftY);
               x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
-              x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
-              fs=n(w,"fontSize"); base=n(w,"baseline");
+              x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd")); fs=n(w,"fontSize");
             }
-            if(!headingWords.isEmpty()) {
-              // Render the repeated column heading as a label, not as part
-              // of the data sentence: append ':' to the final glyph so the
-              // heading reads "Heading:" on its own line.
-              Object lastHeadingWord=headingWords.get(headingWords.size()-1);
-              appendColon(lastHeadingWord,cl,sourceBlocks);
-              x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
-              Object sourceLine=lines.get(0);
-              Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
-              if(!headingWords.isEmpty()) markLineStart(headingWords.get(0));
-              for(Object w:headingWords) addWord.invoke(newLine,w);
-              addLine.invoke(cell,newLine);
-            }
+            int base=n(headingWords.get(0),"baseline");
+            Object lastHeadingWord=headingWords.get(headingWords.size()-1);
+            appendColon(lastHeadingWord,cl,sourceBlocks);
+            x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
+            Object sourceLine=lines.get(0);
+            Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
+            markLineStart(headingWords.get(0));
+            for(Object w:headingWords) addWord.invoke(newLine,w);
+            addLine.invoke(cell,newLine);
           }
         }
 
@@ -357,12 +359,28 @@ public final class TableReflowBuilder {
    * from Android's fixed sans-serif Typeface, so no embedded PDF glyph code
    * can turn ':' into an unrelated Vietnamese character.
    */
+  private static void stripTrailingColons(List<Object> words) throws Exception {
+    // Some PDF extractors store a final colon as a separate WordObj.
+    // Remove all trailing colon glyphs before appending exactly one.
+    while(!words.isEmpty()) {
+      Object word=words.get(words.size()-1);
+      Object last=f(word,"lastChar").get(word);
+      if(last==null) { words.remove(words.size()-1); continue; }
+      if(f(last,"unicodeValue").getChar(last)!=':') break;
+      Object previous=f(last,"prevChar").get(last);
+      if(previous==null) {
+        f(word,"firstChar").set(word,null); f(word,"lastChar").set(word,null);
+        words.remove(words.size()-1);
+      } else {
+        f(previous,"nextChar").set(previous,null); f(word,"lastChar").set(word,previous);
+        f(word,"xEnd").setInt(word,n(previous,"xEnd"));
+      }
+    }
+  }
+
   private static void appendColon(Object word,ClassLoader cl,Vector sourceBlocks) throws Exception {
     Object last=f(word,"lastChar").get(word);
     if(last==null) return;
-    // A source heading may already contain a real colon. Never append a
-    // second punctuation mark to headings that are already correctly formed.
-    if(f(last,"unicodeValue").getChar(last)==':') return;
     Object colon=copyChar(last,cl);
     SOURCE_CHARS.remove(colon);
     f(colon,"unicodeValue").setChar(colon,':');
