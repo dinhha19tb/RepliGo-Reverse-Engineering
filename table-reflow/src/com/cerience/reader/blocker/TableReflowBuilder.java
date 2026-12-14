@@ -167,6 +167,7 @@ public final class TableReflowBuilder {
               x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
               Object sourceLine=lines.get(0);
               Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
+              if(!headingWords.isEmpty()) markLineStart(headingWords.get(0));
               for(Object w:headingWords) addWord.invoke(newLine,w);
               addLine.invoke(cell,newLine);
             }
@@ -189,6 +190,7 @@ public final class TableReflowBuilder {
           }
           Object sourceLine=lines.get(0);
           Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
+          if(!ws.isEmpty()) markLineStart(ws.get(0));
           for (Object w:ws) addWord.invoke(newLine,w);
           addLine.invoke(cell,newLine);
         }
@@ -257,6 +259,9 @@ public final class TableReflowBuilder {
       if(source[4]==1)
         addPath.invoke(frameBlock,makePathColl(left,top,right,top+2,layer,color,cl));
 
+      // Draw generated ':' glyphs after the text using Android sans-serif.
+      appendSystemColonPath(frameBlock,sourceBlock,cl);
+
       // makeReflowBlocks has already inserted the text cell. Append the
       // graphic frame immediately after it so calcReflow creates a drawable
       // type-1 LineLocation for this type-3 frame block.
@@ -316,36 +321,47 @@ public final class TableReflowBuilder {
   }
 
   /**
-   * Append a colon using the PDF font's real glyph code. unicodeValue is the
-   * extracted Unicode character, but glyphValue is a font-specific character
-   * code; writing ':' into glyphValue directly can draw an unrelated glyph
-   * (for example Vietnamese 'ơ') in embedded PDF fonts.
+   * Mark the first character of a synthetic table source line. Blocker uses
+   * this private flag to force a new output ReflowTextLineObj at that exact
+   * boundary; it does not rely on estimated horizontal spacing or wrapping.
+   */
+  private static final int TABLE_LINE_START = 0x80;
+  private static final int SYSTEM_COLON = 0x100;
+
+  private static void markLineStart(Object word) {
+    try {
+      Object first=f(word,"firstChar").get(word);
+      if(first!=null) {
+        Field flags=f(first,"flags");
+        flags.setInt(first,flags.getInt(first)|TABLE_LINE_START);
+      }
+    } catch(Throwable ignored) {}
+  }
+
+  /**
+   * Add a semantic colon character while reserving its advance with a blank
+   * glyph. The visible punctuation is drawn later as a vector outline made
+   * from Android's fixed sans-serif Typeface, so no embedded PDF glyph code
+   * can turn ':' into an unrelated Vietnamese character.
    */
   private static void appendColon(Object word,ClassLoader cl,Vector sourceBlocks) throws Exception {
     Object last=f(word,"lastChar").get(word);
     if(last==null) return;
-    Object colonSource=findColonSource(sourceBlocks,last);
-    // If the source PDF contains no colon glyph at all, do not substitute an
-    // arbitrary font code. A missing punctuation mark is safer than corrupt
-    // Vietnamese text with a visually unrelated glyph.
-    if(colonSource==null) return;
-    Object colon=copyChar(colonSource,cl);
+    Object colon=copyChar(last,cl);
     SOURCE_CHARS.remove(colon);
     f(colon,"unicodeValue").setChar(colon,':');
-    // Keep glyphValue and textObj from the genuine source colon glyph.
+    try { f(colon,"glyphValue").setChar(colon,' '); } catch(Throwable ignored) {}
     int left=n(last,"xEnd");
-    int glyphWidth=Math.max(1,n(last,"xEnd")-n(last,"xBegin"));
-    int right=left+Math.max(1,glyphWidth/2);
+    int advance=Math.max(2,n(last,"fontSize")/3);
+    int right=left+advance;
     f(colon,"xBegin").setInt(colon,left);
     f(colon,"xEnd").setInt(colon,right);
     f(colon,"yBegin").setInt(colon,n(last,"yBegin"));
     f(colon,"yEnd").setInt(colon,n(last,"yEnd"));
     try { f(colon,"baseline").setInt(colon,n(last,"baseline")); } catch(Throwable ignored) {}
     try {
-      f(colon,"reflowXBegin").setInt(colon,left);
-      f(colon,"reflowXEnd").setInt(colon,right);
-      f(colon,"reflowYBegin").setInt(colon,n(last,"reflowYBegin"));
-      f(colon,"reflowYEnd").setInt(colon,n(last,"reflowYEnd"));
+      Field flags=f(colon,"flags");
+      flags.setInt(colon,flags.getInt(colon)|SYSTEM_COLON);
     } catch(Throwable ignored) {}
     f(last,"nextChar").set(last,colon);
     f(colon,"prevChar").set(colon,last);
@@ -353,36 +369,76 @@ public final class TableReflowBuilder {
     f(word,"xEnd").setInt(word,right);
   }
 
-  private static Object findColonSource(Vector sourceBlocks,Object preferredLast) {
-    Object preferredText=null;
-    try { preferredText=f(preferredLast,"textObj").get(preferredLast); } catch(Throwable ignored) {}
-    Object preferredFont=null;
-    try { preferredFont=f(preferredText,"fontObj").get(preferredText); } catch(Throwable ignored) {}
-    Object preferredGfx=null;
-    try { preferredGfx=f(preferredFont,"gfxFont").get(preferredFont); } catch(Throwable ignored) {}
-    Object fallback=null;
-    if(sourceBlocks==null) return null;
-    for(int bi=0;bi<sourceBlocks.size();bi++) {
-      Object block=sourceBlocks.elementAt(bi);
-      try {
-        Vector objects=(Vector)f(block,"objs").get(block);
-        for(int oi=0;oi<objects.size();oi++) {
-          Object line=objects.elementAt(oi);
-          if(!line.getClass().getName().equals(P+"TextLineObj")) continue;
-          for(Object w=f(line,"firstWord").get(line);w!=null;w=f(w,"nextWord").get(w)) {
-            for(Object ch=f(w,"firstChar").get(w);ch!=null;ch=f(ch,"nextChar").get(ch)) {
-              if(f(ch,"unicodeValue").getChar(ch)!=':') continue;
-              if(fallback==null) fallback=ch;
-              Object text=f(ch,"textObj").get(ch);
-              Object font=f(text,"fontObj").get(text);
-              Object gfx=f(font,"gfxFont").get(font);
-              if(preferredGfx!=null && gfx==preferredGfx) return ch;
-            }
+  /** Draw the synthetic punctuation with a device-independent system font. */
+  private static void appendSystemColonPath(Object frameBlock,Object sourceBlock,ClassLoader cl) {
+    try {
+      Vector objects=(Vector)f(sourceBlock,"objs").get(sourceBlock);
+      Class<?> pathClass=Class.forName("android.graphics.Path",true,cl);
+      Class<?> paintClass=Class.forName("android.graphics.Paint",true,cl);
+      Class<?> typefaceClass=Class.forName("android.graphics.Typeface",true,cl);
+      Class<?> rectFClass=Class.forName("android.graphics.RectF",true,cl);
+      Object typeface=typefaceClass.getMethod("create",String.class,int.class)
+          .invoke(null,"sans-serif",0);
+      Object paint=paintClass.getConstructor().newInstance();
+      paintClass.getMethod("setAntiAlias",boolean.class).invoke(paint,true);
+      paintClass.getMethod("setTypeface",typefaceClass).invoke(paint,typeface);
+      paintClass.getMethod("setColor",int.class).invoke(paint,0xff222222);
+      paintClass.getMethod("setTextSize",float.class).invoke(paint,12.0f);
+      Method getTextPath=paintClass.getMethod("getTextPath",char[].class,int.class,int.class,
+          float.class,float.class,pathClass);
+      Class<?> rectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+      Class<?> pathObjClass=Class.forName("com.cerience.reader.render.PathObj",true,cl);
+      Class<?> pathCollClass=Class.forName(P+"PathColl",true,cl);
+      Constructor<?> pathCtor=pathObjClass.getConstructor(rectClass,int.class,float.class,
+          pathClass,int.class,int.class,rectClass,Array.newInstance(pathClass,0).getClass(),Vector.class);
+      Constructor<?> collCtor=pathCollClass.getConstructor(pathObjClass,boolean.class,boolean.class,int.class);
+      Method addPath=frameBlock.getClass().getMethod("AddPathColl",pathCollClass);
+      char[] glyph=new char[]{':'};
+      for(int i=0;i<objects.size();i++) {
+        Object line=objects.elementAt(i);
+        if(!line.getClass().getName().equals(P+"TextLineObj")) continue;
+        for(Object word=f(line,"firstWord").get(line);word!=null;word=f(word,"nextWord").get(word)) {
+          for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
+            int flags=n(ch,"flags");
+            if((flags&SYSTEM_COLON)==0) continue;
+            int x=n(ch,"reflowXBegin), yTop=n(ch,"reflowYBegin");
+            int width=Math.max(2,n(ch,"reflowXEnd")-x);
+            int height=Math.max(4,n(ch,"reflowYEnd")-yTop);
+            float textSize=Math.max(6.0f,height*1.15f);
+            paintClass.getMethod("setTextSize",float.class).invoke(paint,textSize);
+            Object path=pathClass.getConstructor().newInstance();
+            float baseline=yTop+height*0.88f;
+            getTextPath.invoke(paint,glyph,0,1,(float)x,baseline,path);
+            Object bounds=new XYBounds(rectFClass,pathClass,path,x,yTop,width,height).make(cl);
+            Object pathObj=pathCtor.newInstance(bounds,0xff222222,0.0f,path,0,5,null,null,null);
+            Object coll=collCtor.newInstance(pathObj,false,false,n(sourceBlock,"layer"));
+            addPath.invoke(frameBlock,coll);
           }
         }
-      } catch(Throwable ignored) {}
+      }
+    } catch(Throwable ignored) {
+      // Punctuation drawing must not make the page's normal Reflow fail.
     }
-    return fallback;
+  }
+
+  private static final class XYBounds {
+    final Class<?> rectFClass,pathClass; final Object path; final int x,y,w,h;
+    XYBounds(Class<?> r,Class<?> p,Object path,int x,int y,int w,int h) {
+      rectFClass=r;pathClass=p;this.path=path;this.x=x;this.y=y;this.w=w;this.h=h;
+    }
+    Object make(ClassLoader cl) throws Exception {
+      Object rectF=rectFClass.getConstructor().newInstance();
+      pathClass.getMethod("computeBounds",rectFClass,boolean.class).invoke(path,rectF,true);
+      float l=((Number)rectFClass.getField("left").get(rectF)).floatValue();
+      float t=((Number)rectFClass.getField("top").get(rectF)).floatValue();
+      float r=((Number)rectFClass.getField("right").get(rectF)).floatValue();
+      float b=((Number)rectFClass.getField("bottom").get(rectF)).floatValue();
+      int left=Math.min(x,(int)Math.floor(l)), top=Math.min(y,(int)Math.floor(t));
+      int right=Math.max(x+w,(int)Math.ceil(r)), bottom=Math.max(y+h,(int)Math.ceil(b));
+      return Class.forName("com.cerience.reader.render.XYRect",true,cl)
+          .getConstructor(int.class,int.class,int.class,int.class)
+          .newInstance(left,top,Math.max(1,right-left),Math.max(1,bottom-top));
+    }
   }
 
   static int frameVerticalTop(boolean firstCell,int currentTop,int previousBottom) {
