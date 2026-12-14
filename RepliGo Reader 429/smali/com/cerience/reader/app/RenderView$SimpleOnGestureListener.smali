@@ -1645,8 +1645,8 @@
     .locals 0
     .param p1, "e"    # Landroid/view/MotionEvent;
 
-    # RenderView$2 is the sole delayed long-press dispatcher.
-    # Avoid a second TableReflowViewer invocation for the same gesture.
+    .prologue
+    .line 5380
     return-void
 .end method
 
@@ -1951,8 +1951,6 @@
 
     .line 5447
     :cond_2
-    # Do not intercept taps in synthetic table cells. Let the complete
-    # native RepliGo tap dispatcher handle them, exactly like surrounding text.
     move-object/from16 v0, p0
 
     iget-object v12, v0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
