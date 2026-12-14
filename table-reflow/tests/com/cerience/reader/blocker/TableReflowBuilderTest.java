@@ -22,7 +22,7 @@ public final class TableReflowBuilderTest {
     Vector out=TableReflowBuilder.prepare(owner);
     String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
-    check(out.size()==4,"original table plus three labeled reflow cells expected, got "+out.size());
+    check(out.size()==5,"original table, three labeled reflow cells, and untouched source text expected, got "+out.size());
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<3;i++){
