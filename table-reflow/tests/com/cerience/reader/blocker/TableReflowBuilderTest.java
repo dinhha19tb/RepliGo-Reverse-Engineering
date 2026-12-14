@@ -14,15 +14,10 @@ public final class TableReflowBuilderTest {
     table.AddObj(line(150,new String[]{"STT","Dấu hiệu","Tiêu chuẩn"}));
     table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
     owner.blocks.addElement(table);
-    // A real PDF font glyph for ':' elsewhere on the page is reused by the
-    // synthetic repeated heading; never invent a font-specific glyph code.
-    BlockObj punctuationSource=new BlockObj(0,0,20,20,0,-1,1,0,0);
-    punctuationSource.AddObj(line(10,new String[]{":"}));
-    owner.blocks.addElement(punctuationSource);
     Vector out=TableReflowBuilder.prepare(owner);
     String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
-    check(out.size()==5,"original table, three labeled reflow cells, and untouched source text expected, got "+out.size());
+    check(out.size()==4,"original table and three labeled reflow cells expected, got "+out.size());
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<3;i++){
@@ -34,11 +29,16 @@ public final class TableReflowBuilderTest {
       check(cell.objs.size()==2,"cell "+i+" must contain heading followed by data");
       TextLineObj heading=(TextLineObj)cell.objs.elementAt(0);
       TextLineObj value=(TextLineObj)cell.objs.elementAt(1);
-      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with a colon: "+read(heading));
+      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with a colon even without a source colon glyph: "+read(heading));
+      CharObj headingFirst=heading.firstWord.firstChar;
+      check((headingFirst.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
+      CharObj colon=heading.lastWord.lastChar;
+      check(colon.unicodeValue==':' && colon.glyphValue==' ' && (colon.flags&0x100)!=0,
+          "colon must use semantic Unicode, a blank embedded glyph, and system-font vector marker");
       check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
       check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
     }
-    check(owner.blocks.size()==2 && table.objs.size()==9,"source page objects were mutated");
+    check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
     int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
     check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
     check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
@@ -135,6 +135,7 @@ final class WordObj {
 }
 final class CharObj {
   char unicodeValue; CharObj nextChar,prevChar;
-  int xBegin,yBegin,xEnd,yEnd,reflowXBegin,reflowXEnd,reflowYBegin,reflowYEnd;
+  int xBegin,yBegin,xEnd,yEnd,reflowXBegin,reflowXEnd,reflowYBegin,reflowYEnd,flags,index,fontSize;
+  char glyphValue; Object textObj;
   CharObj(char c){unicodeValue=c;}
 }
