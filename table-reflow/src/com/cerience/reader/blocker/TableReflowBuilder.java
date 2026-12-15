@@ -650,10 +650,27 @@ public final class TableReflowBuilder {
     for(int i=0;i<b.size()-1;i++) if(v>=b.get(i)&&v<=b.get(i+1)) return i;
     return -1;
   }
-  private static Integer near(TreeMap<Integer,?> map,int v,int tol) {
-    Integer best=null; int dist=Integer.MAX_VALUE;
-    for(Integer k:map.keySet()){int d=Math.abs(k-v);if(d<dist){dist=d;best=k;}}
-    return dist<=tol?best:null;
+  /**
+   * Find the nearest existing baseline in logarithmic time. A cell may contain
+   * hundreds of words but usually only a small number of visual lines; scanning
+   * every baseline for every word made dense tables needlessly quadratic.
+   * Ties deliberately prefer the lower baseline, matching the previous
+   * ascending-key iteration order.
+   */
+  static Integer near(TreeMap<Integer,?> map,int value,int tolerance) {
+    if (map == null || map.isEmpty() || tolerance < 0) return null;
+    Integer lower = map.floorKey(Integer.valueOf(value));
+    Integer upper = map.ceilingKey(Integer.valueOf(value));
+    if (lower == null) {
+      return upper != null && (long)upper.intValue() - value <= tolerance ? upper : null;
+    }
+    if (upper == null) {
+      return (long)value - lower.intValue() <= tolerance ? lower : null;
+    }
+    long lowerDistance = (long)value - lower.intValue();
+    long upperDistance = (long)upper.intValue() - value;
+    Integer best = lowerDistance <= upperDistance ? lower : upper;
+    return Math.min(lowerDistance, upperDistance) <= tolerance ? best : null;
   }
   private static Field f(Object o,String name) throws Exception {
     Field x=o.getClass().getDeclaredField(name); x.setAccessible(true); return x;
