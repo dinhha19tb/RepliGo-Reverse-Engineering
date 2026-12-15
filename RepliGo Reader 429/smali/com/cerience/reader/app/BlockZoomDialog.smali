@@ -177,8 +177,21 @@
     move/from16 v13, p2
     new-instance v0, Ljava/io/ByteArrayOutputStream;
     invoke-direct {v0}, Ljava/io/ByteArrayOutputStream;-><init>()V
+
+    # Preserve lossless PNG for tables and text-heavy content. Photographic
+    # image blocks use high-quality JPEG to reduce encoding time and Base64
+    # payload size without degrading table glyphs or grid lines.
+    const/4 v1, 0x3
+    if-ne v13, v1, :image_jpeg
     sget-object v1, Landroid/graphics/Bitmap$CompressFormat;->PNG:Landroid/graphics/Bitmap$CompressFormat;
     const/16 v2, 0x64
+    goto :compress_viewer_bitmap
+
+:image_jpeg
+    sget-object v1, Landroid/graphics/Bitmap$CompressFormat;->JPEG:Landroid/graphics/Bitmap$CompressFormat;
+    const/16 v2, 0x5a
+
+:compress_viewer_bitmap
     invoke-virtual {v14, v1, v2, v0}, Landroid/graphics/Bitmap;->compress(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z
     move-result v2
     invoke-virtual {v14}, Landroid/graphics/Bitmap;->recycle()V
