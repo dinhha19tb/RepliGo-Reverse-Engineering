@@ -5,6 +5,7 @@ public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
+    testBinaryIntervalLookup();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -161,6 +162,22 @@ public final class TableReflowBuilderTest {
         "negative tolerance must not match any baseline");
     check(TableReflowBuilder.near(new java.util.TreeMap<Integer,String>(), 100, 4) == null,
         "empty baseline map must return no match");
+  }
+
+  private static void testBinaryIntervalLookup() {
+    java.util.List<Integer> bounds = java.util.Arrays.asList(0, 100, 200, 300, 500);
+    check(TableReflowBuilder.interval(bounds, 0) == 0, "first table edge was not assigned to the first cell");
+    check(TableReflowBuilder.interval(bounds, 99) == 0, "first interval lookup failed");
+    check(TableReflowBuilder.interval(bounds, 100) == 0,
+        "a divider point must remain assigned to the preceding interval");
+    check(TableReflowBuilder.interval(bounds, 101) == 1, "middle interval lookup failed");
+    check(TableReflowBuilder.interval(bounds, 300) == 2,
+        "a later divider point must remain assigned to the preceding interval");
+    check(TableReflowBuilder.interval(bounds, 500) == 3, "last table edge was not assigned to the final cell");
+    check(TableReflowBuilder.interval(bounds, -1) == -1, "point before the table must not match");
+    check(TableReflowBuilder.interval(bounds, 501) == -1, "point after the table must not match");
+    check(TableReflowBuilder.interval(java.util.Collections.<Integer>emptyList(), 10) == -1,
+        "empty grid must not match");
   }
   private static TextLineObj line(int baseline,String[] values){
     TextLineObj l=new TextLineObj(100,baseline-8,400,baseline+2,baseline,0,12,0,0);
