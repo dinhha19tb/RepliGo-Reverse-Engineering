@@ -4,6 +4,7 @@ import java.util.Vector;
 public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
+    testNearestBaselineLookup();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -141,6 +142,25 @@ public final class TableReflowBuilderTest {
     check(original.xBegin==0 && original.yBegin==0,
         "source PDF coordinates must remain unchanged");
     map.remove(clone);
+  }
+
+  private static void testNearestBaselineLookup() {
+    java.util.TreeMap<Integer,String> baselines = new java.util.TreeMap<Integer,String>();
+    baselines.put(100, "first");
+    baselines.put(110, "second");
+    baselines.put(130, "third");
+    check(Integer.valueOf(110).equals(TableReflowBuilder.near(baselines, 109, 4)),
+        "nearest baseline lookup failed for a value between keys");
+    check(Integer.valueOf(100).equals(TableReflowBuilder.near(baselines, 105, 5)),
+        "equal-distance baseline ties must prefer the lower key");
+    check(Integer.valueOf(130).equals(TableReflowBuilder.near(baselines, 134, 4)),
+        "nearest baseline lookup failed at the upper tolerance boundary");
+    check(TableReflowBuilder.near(baselines, 120, 4) == null,
+        "baseline outside tolerance must not be merged");
+    check(TableReflowBuilder.near(baselines, 100, -1) == null,
+        "negative tolerance must not match any baseline");
+    check(TableReflowBuilder.near(new java.util.TreeMap<Integer,String>(), 100, 4) == null,
+        "empty baseline map must return no match");
   }
   private static TextLineObj line(int baseline,String[] values){
     TextLineObj l=new TextLineObj(100,baseline-8,400,baseline+2,baseline,0,12,0,0);
