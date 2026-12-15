@@ -204,7 +204,15 @@
     move-result-object v3
     if-eqz v3, :done
 
+    const/4 v4, 0x3
+    if-ne v13, v4, :html_jpeg
     const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;overflow:auto}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:auto;object-fit:contain}</style></head><body><img src=\"data:image/png;base64,"
+    goto :html_ready
+
+:html_jpeg
+    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;overflow:auto}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:auto;object-fit:contain}</style></head><body><img src=\"data:image/jpeg;base64,"
+
+:html_ready
     new-instance v5, Ljava/lang/StringBuilder;
     invoke-direct {v5, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
     invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
