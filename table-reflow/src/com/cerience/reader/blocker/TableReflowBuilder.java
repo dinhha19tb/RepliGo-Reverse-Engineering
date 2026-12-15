@@ -646,9 +646,22 @@ public final class TableReflowBuilder {
     }
     out.add(sum/count); return out;
   }
-  private static int interval(List<Integer> b,int v) {
-    for(int i=0;i<b.size()-1;i++) if(v>=b.get(i)&&v<=b.get(i+1)) return i;
-    return -1;
+  /**
+   * Locate the first interval whose right edge is >= value. The lower-bound
+   * search preserves the original inclusive-edge rule: a point exactly on a
+   * divider belongs to the interval before that divider.
+   */
+  static int interval(List<Integer> bounds,int value) {
+    if (bounds == null || bounds.size() < 2
+        || value < bounds.get(0).intValue()
+        || value > bounds.get(bounds.size()-1).intValue()) return -1;
+    int low = 1, high = bounds.size()-1;
+    while (low < high) {
+      int mid = low + ((high-low) >>> 1);
+      if (bounds.get(mid).intValue() >= value) high = mid;
+      else low = mid + 1;
+    }
+    return low - 1;
   }
   /**
    * Find the nearest existing baseline in logarithmic time. A cell may contain
