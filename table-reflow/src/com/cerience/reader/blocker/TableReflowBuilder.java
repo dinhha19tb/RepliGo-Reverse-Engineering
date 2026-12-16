@@ -868,7 +868,7 @@ public final class TableReflowBuilder {
         return a.x-b.x;
       }
     });
-    int minimumSupport=Math.max(3,(int)Math.ceil(lineBands.size()*0.08));
+    int minimumSupport=lineBands.size()<=4?2:Math.max(3,(int)Math.ceil(lineBands.size()*0.08));
     List<Integer> selected=new ArrayList<Integer>();
     for(GapCandidate candidate:candidates) {
       if(candidate.baselines<minimumSupport) continue;
