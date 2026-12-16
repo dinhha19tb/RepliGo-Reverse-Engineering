@@ -266,7 +266,7 @@ public final class TableReflowBuilderTest {
         x1=Math.max(x1,w.x1); y1=Math.max(y1,w.y1);
       }
       TextLineObj textLine=new TextLineObj(x0,y0,x1,y1,entry.getKey().intValue(),0,13,0,0);
-      for(PdfWord w:words) textLine.AddWord(pdfWord(w));
+      for(PdfWord w:words) textLine.AddWord(pdfWord(w,entry.getKey().intValue()));
       table.AddObj(textLine);
     }
     java.util.List<Object> fixtureLines=tableLines(table);
@@ -341,8 +341,11 @@ public final class TableReflowBuilderTest {
     return field.getInt(o);
   }
 
-  private static WordObj pdfWord(PdfWord p) {
-    WordObj w=new WordObj(p.x0,p.y0,p.x1,p.y1,p.y1,13);
+  private static WordObj pdfWord(PdfWord p,int sourceBaseline) {
+    // WordObj.baseline must match the owning TextLineObj baseline. PDF glyph
+    // bounding-box bottoms vary by glyph; using y1 here falsely merges/reorders
+    // adjacent visual lines in the production near-baseline grouping.
+    WordObj w=new WordObj(p.x0,p.y0,p.x1,p.y1,sourceBaseline,13);
     CharObj first=null,previous=null;
     int width=Math.max(1,p.x1-p.x0);
     for(int i=0;i<p.text.length();i++) {
