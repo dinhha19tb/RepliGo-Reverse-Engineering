@@ -237,7 +237,8 @@ public final class TableReflowBuilderTest {
       if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no text-layer glyphs
       java.util.Collections.sort(cell,new java.util.Comparator<PdfWord>() {
         public int compare(PdfWord a,PdfWord b) {
-          int y=a.y1-b.y1; return y!=0?y:a.x0-b.x0;
+          int y=fixtureBaselineKey(a,baselines)-fixtureBaselineKey(b,baselines);
+          return y!=0?y:a.x0-b.x0;
         }
       });
       StringBuilder value=new StringBuilder();
@@ -335,6 +336,13 @@ public final class TableReflowBuilderTest {
     }
     return result;
   }
+  private static int fixtureBaselineKey(PdfWord word,
+      java.util.TreeMap<Integer,java.util.List<PdfWord>> baselines) {
+    for(Integer candidate:baselines.keySet())
+      if(Math.abs(candidate.intValue()-word.y1)<=3) return candidate.intValue();
+    return word.y1;
+  }
+
   private static int nForTest(Object o,String name) throws Exception {
     java.lang.reflect.Field field=o.getClass().getDeclaredField(name);
     field.setAccessible(true);
