@@ -818,8 +818,16 @@ public final class TableReflowBuilder {
       if(headingColumns.size()<2 || headerEnd+1>=baselines.size()) continue;
       int firstData=baselines.get(headerEnd+1).intValue();
       if(firstData-lastHeader<minimumGap) continue;
-      int dataColumns=baselineColumns.get(baselines.get(headerEnd+1)).size();
-      if(dataColumns<2) continue;
+      Set<Integer> dataColumns=new HashSet<Integer>();
+      // The first data row is often staggered vertically across columns, so
+      // its first words do not necessarily share one baseline. Inspect a
+      // short window after the heading rather than requiring simultaneous
+      // occupancy on one line.
+      for(int d=headerEnd+1;d<baselines.size() && d<=headerEnd+3;d++) {
+        if(baselines.get(d).intValue()-firstData>Math.max(24,font*2)) break;
+        dataColumns.addAll(baselineColumns.get(baselines.get(d)));
+      }
+      if(dataColumns.size()<2) continue;
       int separator=lastHeader+(firstData-lastHeader)/2;
       if(separator<=top+font || separator>=firstRule-font) continue;
       List<Integer> result=new ArrayList<Integer>(rowBounds);
