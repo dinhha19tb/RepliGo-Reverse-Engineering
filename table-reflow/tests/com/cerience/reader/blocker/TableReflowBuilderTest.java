@@ -227,10 +227,10 @@ public final class TableReflowBuilderTest {
       baselines.get(key).add(pdfWord);
     }
     reader.close();
-    java.util.List<String> expected=new java.util.ArrayList<String>();
+    java.util.Map<Integer,String> expectedCells=new java.util.TreeMap<Integer,String>();
     for(int key=0;key<24;key++) {
       java.util.List<PdfWord> cell=goldCells.get(Integer.valueOf(key));
-      if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no extractable text
+      if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no text-layer glyphs
       java.util.Collections.sort(cell,new java.util.Comparator<PdfWord>() {
         public int compare(PdfWord a,PdfWord b) {
           int y=a.y0-b.y0; return y!=0?y:a.x0-b.x0;
@@ -238,7 +238,7 @@ public final class TableReflowBuilderTest {
       });
       StringBuilder value=new StringBuilder();
       for(PdfWord w:cell) value.append(w.text);
-      expected.add(value.toString());
+      expectedCells.put(Integer.valueOf(key),value.toString());
     }
 
     Blocker owner=new Blocker();
@@ -246,9 +246,6 @@ public final class TableReflowBuilderTest {
     // The PDF contains only the two outside vertical vector strokes.
     table.AddObj(new PathColl(40,56,40,643,false,true));
     table.AddObj(new PathColl(466,56,466,643,false,true));
-    // These four internal horizontal rules are present in the source PDF.
-    // The header-bottom separator at y=86 is raster-only and intentionally
-    // absent, so the test requires text geometry to recover that row edge.
     for(int y:new int[]{190,309,419,509,643})
       table.AddObj(new PathColl(39,y,466,y,true,false));
 
@@ -270,22 +267,38 @@ public final class TableReflowBuilderTest {
     int originalObjectCount=table.objs.size();
 
     Vector output=TableReflowBuilder.prepare(owner);
-    check(output.size()==expected.size()+1,
-        "PDF page 13 must produce one source table plus "+expected.size()
-        +" non-empty cells (4 columns x 6 rows, excluding the rasterized empty header label); got "
-        +(output.size()-1)+" cell blocks");
+    check(output.size()==36,
+        "PDF page 13 must produce 15 repeated text headings plus 20 data cells and the unchanged source table; got "
+        +(output.size()-1)+" Table-2 blocks");
     check(output.elementAt(0)==table,"Table 1 must remain the original source table");
     check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
         "Table 1 source object list must remain unchanged");
 
-    for(int i=0;i<expected.size();i++) {
-      Object block=output.elementAt(i+1);
-      check(nForTest(block,"type")==1,"PDF page-13 output "+i+" must be a Table-2 text cell");
-      String actual=read((BlockObj)block).replaceAll("\\s+","");
-      check(expected.get(i).equals(actual),
-          "PDF page-13 cell "+i+" has words from another cell or lost words. Expected "
-          +expected.get(i)+" but got "+actual);
+    int outputIndex=1;
+    for(int row=1;row<6;row++) {
+      for(int col=0;col<4;col++) {
+        String heading=expectedCells.get(Integer.valueOf(col)); // row 0 heading for this column
+        if(heading!=null) {
+          Object headingBlock=output.elementAt(outputIndex++);
+          check(nForTest(headingBlock,"type")==1,"heading block must be a Table-2 text block");
+          check(nForTest(headingBlock,"backgroundColor")==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
+              "column "+col+" heading must retain its independent highlight background");
+          String actual=read((BlockObj)headingBlock).replaceAll("\\s+","");
+          check(heading.equals(actual),"wrong repeated heading in column "+col+": expected "+heading+" got "+actual);
+        }
+        String expected=expectedCells.get(Integer.valueOf(row*4+col));
+        if(expected==null) continue;
+        Object dataBlock=output.elementAt(outputIndex++);
+        check(nForTest(dataBlock,"type")==1,"data cell must be a Table-2 text block");
+        check(nForTest(dataBlock,"backgroundColor")==-1,"data cell must retain the source background");
+        String actual=read((BlockObj)dataBlock).replaceAll("\\s+","");
+        check(expected.equals(actual),
+            "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
+            +expected+" but got "+actual);
+      }
     }
+    check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
+
   }
 
   private static int nForTest(Object o,String name) throws Exception {
