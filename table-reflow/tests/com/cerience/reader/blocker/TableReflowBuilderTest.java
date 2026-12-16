@@ -193,39 +193,53 @@ public final class TableReflowBuilderTest {
    * visible in the rendered PDF but are raster-only.
    */
   private static void testHBeAgPage13PdfFixture() throws Exception {
-    java.io.File wordsFile=new java.io.File("table-reflow/tests/fixtures/hbeag-page13-words.tsv");
-    java.io.File expectedFile=new java.io.File("table-reflow/tests/fixtures/hbeag-page13-expected.tsv");
-    check(wordsFile.isFile() && expectedFile.isFile(),
-        "real PDF page-13 fixture files must be present in the repository root");
+    java.io.File wordsFile=new java.io.File("table-reflow/tests/fixtures/hbeag-page13-words.tsv.gz.b64");
+    check(wordsFile.isFile(),"real PDF page-13 word-geometry fixture must be present in the repository root");
 
     java.util.TreeMap<Integer,java.util.List<PdfWord>> baselines=
         new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
-    java.util.List<String> expected=new java.util.ArrayList<String>();
+    java.util.TreeMap<Integer,java.util.List<PdfWord>> goldCells=
+        new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
+    StringBuilder encoded=new StringBuilder();
     java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(wordsFile));
     String line;
+    while((line=reader.readLine())!=null) encoded.append(line.trim());
+    reader.close();
+    byte[] compressed=java.util.Base64.getDecoder().decode(encoded.toString());
+    reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+        new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(compressed))));
     while((line=reader.readLine())!=null) {
       if(line.length()==0 || line.charAt(0)=='#') continue;
       String[] p=line.split("\\t",7);
       check(p.length==7,"malformed PDF word fixture line: "+line);
+      int row=Integer.parseInt(p[0]), col=Integer.parseInt(p[1]);
       int x0=Integer.parseInt(p[2]), y0=Integer.parseInt(p[3]);
       int x1=Integer.parseInt(p[4]), y1=Integer.parseInt(p[5]);
       int baseline=y1;
+      PdfWord pdfWord=new PdfWord(row,col,x0,y0,x1,y1,p[6]);
+      Integer cellKey=Integer.valueOf(row*4+col);
+      if(!goldCells.containsKey(cellKey)) goldCells.put(cellKey,new java.util.ArrayList<PdfWord>());
+      goldCells.get(cellKey).add(pdfWord);
       Integer key=null;
       for(Integer candidate:baselines.keySet())
         if(Math.abs(candidate.intValue()-baseline)<=3) { key=candidate; break; }
       if(key==null) { key=Integer.valueOf(baseline); baselines.put(key,new java.util.ArrayList<PdfWord>()); }
-      baselines.get(key).add(new PdfWord(x0,y0,x1,y1,p[6]));
+      baselines.get(key).add(pdfWord);
     }
     reader.close();
-
-    reader=new java.io.BufferedReader(new java.io.FileReader(expectedFile));
-    while((line=reader.readLine())!=null) {
-      if(line.length()==0 || line.charAt(0)=='#') continue;
-      String[] p=line.split("\\t",3);
-      check(p.length==3,"malformed expected-cell fixture line: "+line);
-      if(p[2].length()>0) expected.add(p[2]);
+    java.util.List<String> expected=new java.util.ArrayList<String>();
+    for(int key=0;key<24;key++) {
+      java.util.List<PdfWord> cell=goldCells.get(Integer.valueOf(key));
+      if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no extractable text
+      java.util.Collections.sort(cell,new java.util.Comparator<PdfWord>() {
+        public int compare(PdfWord a,PdfWord b) {
+          int y=a.y0-b.y0; return y!=0?y:a.x0-b.x0;
+        }
+      });
+      StringBuilder value=new StringBuilder();
+      for(PdfWord w:cell) value.append(w.text);
+      expected.add(value.toString());
     }
-    reader.close();
 
     Blocker owner=new Blocker();
     BlockObj table=new BlockObj(39,56,466,643,0,-1,3,0,0);
@@ -298,8 +312,8 @@ public final class TableReflowBuilderTest {
   }
 
   private static final class PdfWord {
-    final int x0,y0,x1,y1; final String text;
-    PdfWord(int a,int b,int c,int d,String s) { x0=a;y0=b;x1=c;y1=d;text=s; }
+    final int row,col,x0,y0,x1,y1; final String text;
+    PdfWord(int r,int c,int a,int b,int d,int e,String s) { row=r;col=c;x0=a;y0=b;x1=d;y1=e;text=s; }
   }
 
   private static void testFallback(){
