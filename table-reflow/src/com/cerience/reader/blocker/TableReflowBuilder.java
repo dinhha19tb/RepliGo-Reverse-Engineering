@@ -802,7 +802,9 @@ public final class TableReflowBuilder {
         int baseline=n(line,"baseline");
         int lineLeft=n(words.get(0),"xBegin"), lineRight=n(words.get(words.size()-1),"xEnd");
         if(lineRight>tableLeft && lineLeft<tableRight)
-          LineBand lineBand=new LineBand(Math.max(tableLeft,lineLeft),Math.min(tableRight,lineRight));\n          lineBand.count=1;\n          lineBands.add(lineBand);
+          LineBand lineBand=new LineBand(Math.max(tableLeft,lineLeft),Math.min(tableRight,lineRight));
+          lineBand.count=1;
+          lineBands.add(lineBand);
         int fs=Math.max(1,n(words.get(0),"fontSize"));
         fontSizes.add(Integer.valueOf(fs));
         int minGap=Math.max(12,(fs*11)/10);
