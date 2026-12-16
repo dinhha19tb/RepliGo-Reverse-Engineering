@@ -925,7 +925,8 @@ public final class TableReflowBuilder {
       int j=i;
       while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
         GapBand g=gaps.get(j);
-        sum+=(lineBands.size()>4?g.rightStart:g.x); count++; maxGap=Math.max(maxGap,g.gap);
+        // Cluster by the repeated right-cell start, but place the divider at the midpoint of the actual whitespace gap.
+        sum+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
         baselines.add(Integer.valueOf(g.baseline));
         j++;
       }
