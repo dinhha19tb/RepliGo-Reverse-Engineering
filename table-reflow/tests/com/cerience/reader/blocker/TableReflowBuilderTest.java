@@ -128,26 +128,25 @@ public final class TableReflowBuilderTest {
     table.AddObj(new PathColl(100,100,100,300,false,true));
     table.AddObj(new PathColl(500,100,500,300,false,true));
     for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,500,y,true,false));
-    int[] starts={110,210,310,410};
     String[] headers={"Stage:","HBeAg:","Features:","Treatment:"};
     String[] values={"Immune","Positive","ALT normal","Monitor"};
-    for(int c=0;c<4;c++) {
-      table.AddObj(singleLine(starts[c],150,headers[c],60));
-      table.AddObj(singleLine(starts[c],250,values[c],60));
-    }
+    // PDF extraction may place all four cells on each shared baseline in
+    // ONE TextLineObj. The large inter-column gutters are the only clue.
+    table.AddObj(line(150,headers));
+    table.AddObj(line(250,values));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
     check(out.size()==9,
         "four-column Table 2 must be generated when inner vertical rules are raster-only; got "+out.size());
     check(out.elementAt(0)==table,"original Table 1 block must remain first");
-    int[] expected={190,290,390};
+    int[] expected={199,299,399};
     java.util.List<Integer> inferred=TableReflowBuilder.inferColumnBounds(
         tableLines(table),100,500);
     check(inferred.size()==5,"expected four inferred columns, got "+inferred);
     for(int i=0;i<expected.length;i++)
       check(Math.abs(inferred.get(i+1).intValue()-expected[i])<=1,
           "wrong inferred divider at column "+i+": "+inferred);
-    check(owner.blocks.size()==1 && table.objs.size()==13,
+    check(owner.blocks.size()==1 && table.objs.size()==7,
         "raster-only inference must not mutate the original table block");
   }
   private static java.util.List<Object> tableLines(BlockObj table) {
