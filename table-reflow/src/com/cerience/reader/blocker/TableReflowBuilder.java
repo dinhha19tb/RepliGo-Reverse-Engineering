@@ -100,7 +100,13 @@ public final class TableReflowBuilder {
         for (int c=1;c<cols.size()-1;c++) {
           int divider=cols.get(c);
           if (x1<divider && x2>divider && !wallInRow(walls,divider,rows.get(row),rows.get(row+1))) {
-            col=interval(cols,x1); break;
+            // A narrow standalone dash/bullet can straddle a raster-only
+            // divider because its glyph box is wider than the visible mark.
+            // Keep such punctuation on the side selected by its center;
+            // longer words crossing a divider still belong to their start cell.
+            int wordWidth=x2-x1, fontSize=Math.max(1,n(w,"fontSize"));
+            if(wordWidth>fontSize) col=interval(cols,x1);
+            break;
           }
         }
         if (col<0 || col>=colCount) continue;
