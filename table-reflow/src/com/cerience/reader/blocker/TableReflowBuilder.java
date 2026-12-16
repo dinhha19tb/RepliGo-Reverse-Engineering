@@ -882,7 +882,7 @@ public final class TableReflowBuilder {
           if(gap>=minGap && right>tableLeft && left<tableRight) {
             int center=left+(gap/2);
             if(center>tableLeft+minGap && center<tableRight-minGap)
-              gaps.add(new GapBand(center,baseline,gap));
+              gaps.add(new GapBand(center,right,baseline,gap));
           }
         }
       } catch(Throwable ignored) {}
@@ -901,15 +901,15 @@ public final class TableReflowBuilder {
     // previous implementation allowed chaining, so a long sequence of
     // ordinary word spaces could merge into one broad, false "column band".
     Collections.sort(gaps,new Comparator<GapBand>() {
-      public int compare(GapBand a,GapBand b) { return a.x-b.x; }
+      public int compare(GapBand a,GapBand b) { return a.rightStart-b.rightStart; }
     });
     List<GapCandidate> candidates=new ArrayList<GapCandidate>();
     int i=0;
     while(i<gaps.size()) {
-      int anchor=gaps.get(i).x, sum=0, count=0, maxGap=0;
+      int anchor=gaps.get(i).rightStart, sum=0, count=0, maxGap=0;
       Set<Integer> baselines=new HashSet<Integer>();
       int j=i;
-      while(j<gaps.size() && gaps.get(j).x-anchor<=tolerance) {
+      while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
         GapBand g=gaps.get(j);
         sum+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
         baselines.add(Integer.valueOf(g.baseline));
@@ -998,8 +998,8 @@ public final class TableReflowBuilder {
   }
 
   private static final class GapBand {
-    final int x,baseline,gap;
-    GapBand(int x,int baseline,int gap) { this.x=x; this.baseline=baseline; this.gap=gap; }
+    final int x,rightStart,baseline,gap;
+    GapBand(int x,int rightStart,int baseline,int gap) { this.x=x; this.rightStart=rightStart; this.baseline=baseline; this.gap=gap; }
   }
 
   private static List<Integer> startsToBounds(List<LineBand> starts,int left,int right) {
