@@ -937,8 +937,26 @@ public final class TableReflowBuilder {
       }
       if(baselines.size()>=2) {
         int x=sumMidpoints/Math.max(1,count);
-        if(x>tableLeft+minGap && x<tableRight-minGap)
+        if(x>tableLeft+minGap && x<tableRight-minGap) {
           candidates.add(new GapCandidate(x,baselines.size(),maxGap));
+          int minLeft=Integer.MAX_VALUE, maxLeft=Integer.MIN_VALUE;
+          int minRight=Integer.MAX_VALUE, maxRight=Integer.MIN_VALUE;
+          int sumLeft=0, sumRight=0, sumGap=0;
+          StringBuilder samples=new StringBuilder();
+          for(int k=i;k<j;k++) {
+            GapBand g=gaps.get(k);
+            int left=g.rightStart-g.gap, right=g.rightStart;
+            minLeft=Math.min(minLeft,left); maxLeft=Math.max(maxLeft,left);
+            minRight=Math.min(minRight,right); maxRight=Math.max(maxRight,right);
+            sumLeft+=left; sumRight+=right; sumGap+=g.gap;
+            if(samples.length()<900) samples.append(g.baseline).append(':')
+              .append(left).append('-').append(right).append("(m").append(g.x).append("),");
+          }
+          System.err.println("TABLE_GAP_DETAIL mid="+x+" n="+count+" support="+baselines.size()
+            +" leftMean="+(sumLeft/count)+" leftRange="+minLeft+".."+maxLeft
+            +" rightMean="+(sumRight/count)+" rightRange="+minRight+".."+maxRight
+            +" gapMean="+(sumGap/count)+" samples="+samples);
+        }
       }
       i=j;
     }
