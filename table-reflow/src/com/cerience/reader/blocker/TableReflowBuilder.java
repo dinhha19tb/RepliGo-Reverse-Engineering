@@ -74,7 +74,13 @@ public final class TableReflowBuilder {
         if (z(o,"bHorLine")) hy.add((y1+y2)/2);
       }
     }
-    List<Integer> cols=cluster(vx,5), rows=cluster(hy,5);
+    // The table detector can identify only the outside vertical strokes when
+    // inner dividers are rasterized into a scanned-page image. Always include
+    // the source table bounds, then infer missing columns from repeated text
+    // line starts and their right edges.
+    List<Integer> cols=withOuterBounds(cluster(vx,5),n(table,"xBegin"),n(table,"xEnd"));
+    List<Integer> rows=withOuterBounds(cluster(hy,5),n(table,"yBegin"),n(table,"yEnd"));
+    if(cols.size()<3) cols=inferColumnBounds(lines,cols.get(0),cols.get(cols.size()-1));
     if (lines.isEmpty() || cols.size()<3 || rows.size()<2) return null;
 
     int rowCount=rows.size()-1, colCount=cols.size()-1, wordsPlaced=0, charsPlaced=0;
@@ -730,6 +736,88 @@ public final class TableReflowBuilder {
       } catch(NoSuchFieldException ignored) {}
     }
     throw new NoSuchFieldException(name);
+  }
+
+  private static List<Integer> withOuterBounds(List<Integer> bounds,int left,int right) {
+    List<Integer> values=new ArrayList<Integer>();
+    if(bounds!=null) values.addAll(bounds);
+    values.add(Integer.valueOf(left));
+    values.add(Integer.valueOf(right));
+    List<Integer> sorted=cluster(values,5);
+    if(sorted.isEmpty()) return sorted;
+    if(sorted.get(0).intValue()!=left) sorted.add(0,Integer.valueOf(left));
+    if(sorted.get(sorted.size()-1).intValue()!=right) sorted.add(Integer.valueOf(right));
+    return sorted;
+  }
+
+  /**
+   * Infer raster-only column dividers from the repeated left edge of each
+   * visual text line. Lines belonging to one column overlap horizontally;
+   * adjacent columns leave a stable gutter. This is deliberately based on
+   * whole-line extents, not individual word spaces, so spaces inside a
+   * sentence are not mistaken for table columns.
+   */
+  static List<Integer> inferColumnBounds(List<Object> lines,int tableLeft,int tableRight) {
+    List<LineBand> starts=new ArrayList<LineBand>();
+    List<Integer> fontSizes=new ArrayList<Integer>();
+    if(lines==null) return withOuterBounds(startsToBounds(starts,tableLeft,tableRight),tableLeft,tableRight);
+    for(Object line:lines) {
+      try {
+        Object first=f(line,"firstWord").get(line);
+        Object last=f(line,"lastWord").get(line);
+        if(first==null || last==null) continue;
+        int left=n(first,"xBegin"), right=n(last,"xEnd");
+        if(right<=tableLeft || left>=tableRight || right<=left) continue;
+        LineBand band=new LineBand(left,right);
+        band.count=1;
+        starts.add(band);
+        fontSizes.add(Integer.valueOf(Math.max(1,n(first,"fontSize"))));
+      } catch(Throwable ignored) {}
+    }
+    Collections.sort(starts,new Comparator<LineBand>() {
+      public int compare(LineBand a,LineBand b) { return a.left-b.left; }
+    });
+    int[] sizes=new int[fontSizes.size()];
+    for(int i=0;i<sizes.length;i++) sizes[i]=fontSizes.get(i).intValue();
+    Arrays.sort(sizes);
+    int medianFont=sizes.length==0?12:sizes[sizes.length/2];
+    int gutter=Math.max(8,(medianFont*7)/10);
+    List<LineBand> merged=new ArrayList<LineBand>();
+    for(LineBand next:starts) {
+      if(merged.isEmpty()) { merged.add(next); continue; }
+      LineBand current=merged.get(merged.size()-1);
+      if(next.left<=current.right+gutter) {
+        current.right=Math.max(current.right,next.right);
+        current.count+=next.count;
+      } else {
+        merged.add(next);
+      }
+    }
+    List<Integer> bounds=new ArrayList<Integer>();
+    bounds.add(Integer.valueOf(tableLeft));
+    for(int i=0;i<merged.size()-1;i++) {
+      LineBand a=merged.get(i), b=merged.get(i+1);
+      int gap=b.left-a.right;
+      // A column gutter must be materially wider than normal word spacing
+      // and have text on both sides; ignore isolated short lines.
+      if(gap<gutter || a.count<2 || b.count<2) continue;
+      int divider=a.right+(gap/2);
+      if(divider>bounds.get(bounds.size()-1).intValue()+gutter
+          && divider<tableRight-gutter) bounds.add(Integer.valueOf(divider));
+    }
+    bounds.add(Integer.valueOf(tableRight));
+    return bounds;
+  }
+
+  private static List<Integer> startsToBounds(List<LineBand> starts,int left,int right) {
+    List<Integer> bounds=new ArrayList<Integer>();
+    bounds.add(Integer.valueOf(left)); bounds.add(Integer.valueOf(right));
+    return bounds;
+  }
+
+  private static final class LineBand {
+    int left,right,count;
+    LineBand(int left,int right) { this.left=left; this.right=right; this.count=0; }
   }
 
   private static boolean wallInRow(List<Wall> walls,int x,int top,int bottom) {
