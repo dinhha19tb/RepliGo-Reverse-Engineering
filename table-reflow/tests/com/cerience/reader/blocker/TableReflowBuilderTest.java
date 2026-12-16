@@ -334,9 +334,11 @@ public final class TableReflowBuilderTest {
         expectedDataWordCount+=words.size();
       }
     }
-    check(checkedDataCellCount==expectedDataCellCount,
-        "not every non-empty data cell in the 5x4 PDF matrix was checked: expected "
+    check(expectedDataCellCount==20 && checkedDataCellCount==20,
+        "all 20 non-empty data cells in the five-by-four PDF matrix must be checked: expected "
         +expectedDataCellCount+" checked "+checkedDataCellCount);
+    check(!expectedCells.containsKey(Integer.valueOf(2)),
+        "the raster-only 'Đặc điểm' heading must remain an empty text-layer cell, not fabricated text");
     check(emittedDataWordCount==expectedDataWordCount && emittedDataWordCount==fixtureWordCount
         - countHeaderFixtureWords(expectedWords),
         "aggregate data word count mismatch: fixture="+fixtureWordCount
