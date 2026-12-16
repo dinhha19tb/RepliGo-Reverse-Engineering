@@ -924,7 +924,7 @@ public final class TableReflowBuilder {
         j++;
       }
       if(baselines.size()>=2) {
-        int x=sum/Math.max(1,count)-(lineBands.size()>4?5:0);
+        int x=sum/Math.max(1,count);
         if(x>tableLeft+minGap && x<tableRight-minGap)
           candidates.add(new GapCandidate(x,baselines.size(),maxGap));
       }
