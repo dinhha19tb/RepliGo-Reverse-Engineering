@@ -112,6 +112,16 @@ public final class TableReflowBuilderTest {
       checkNormalizedWordSequence(data,"data");
     }
   }
+  private static void checkNormalizedWordSequence(TextLineObj line,String label) {
+    WordObj previous=null;
+    for(WordObj word=line.firstWord;word!=null;word=word.nextWord) {
+      if(previous!=null && word.baseline!=previous.baseline) {
+        check(word.xBegin>previous.xEnd,
+            label+" words from consecutive source baselines still overlap or use stale X coordinates");
+      }
+      previous=word;
+    }
+  }
   private static int countChar(String value,char target) {
     int count=0;
     for(int i=0;i<value.length();i++) if(value.charAt(i)==target) count++;
