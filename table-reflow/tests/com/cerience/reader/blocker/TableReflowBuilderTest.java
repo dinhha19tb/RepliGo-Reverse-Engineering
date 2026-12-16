@@ -5,7 +5,7 @@ public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
-    testBinaryIntervalLookup();
+    testBinaryIntervalLookup(); testRasterOnlyColumnInference();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -119,6 +119,47 @@ public final class TableReflowBuilderTest {
     int count=0;
     for(int i=0;i<value.length();i++) if(value.charAt(i)==target) count++;
     return count;
+  }
+  private static void testRasterOnlyColumnInference() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,500,300,0,-1,3,0,0);
+    // Only the outside vertical rules are vector paths. The three inner
+    // dividers are assumed to be part of the scanned page image.
+    table.AddObj(new PathColl(100,100,100,300,false,true));
+    table.AddObj(new PathColl(500,100,500,300,false,true));
+    for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,500,y,true,false));
+    int[] starts={110,210,310,410};
+    String[] headers={"Stage:","HBeAg:","Features:","Treatment:"};
+    String[] values={"Immune","Positive","ALT normal","Monitor"};
+    for(int c=0;c<4;c++) {
+      table.AddObj(singleLine(starts[c],150,headers[c],60));
+      table.AddObj(singleLine(starts[c],250,values[c],60));
+    }
+    owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==9,
+        "four-column Table 2 must be generated when inner vertical rules are raster-only; got "+out.size());
+    check(out.elementAt(0)==table,"original Table 1 block must remain first");
+    int[] expected={190,290,390};
+    java.util.List<Integer> inferred=TableReflowBuilder.inferColumnBounds(
+        tableLines(table),100,500);
+    check(inferred.size()==5,"expected four inferred columns, got "+inferred);
+    for(int i=0;i<expected.length;i++)
+      check(Math.abs(inferred.get(i+1).intValue()-expected[i])<=1,
+          "wrong inferred divider at column "+i+": "+inferred);
+    check(owner.blocks.size()==1 && table.objs.size()==10,
+        "raster-only inference must not mutate the original table block");
+  }
+  private static java.util.List<Object> tableLines(BlockObj table) {
+    java.util.List<Object> result=new java.util.ArrayList<Object>();
+    for(Object o:table.objs) if(o instanceof TextLineObj) result.add(o);
+    return result;
+  }
+  private static TextLineObj singleLine(int x,int baseline,String value,int width) {
+    TextLineObj line=new TextLineObj(x,baseline-8,x+width,baseline+2,baseline,0,12,0,0);
+    line.AddWord(word(x,baseline,value));
+    line.lastWord.xEnd=x+width;
+    return line;
   }
   private static void testFallback(){
     Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
