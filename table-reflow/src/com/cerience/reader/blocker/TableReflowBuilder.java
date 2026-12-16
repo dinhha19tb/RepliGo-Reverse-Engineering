@@ -925,8 +925,9 @@ public final class TableReflowBuilder {
       int j=i;
       while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
         GapBand g=gaps.get(j);
-        // Cluster by the repeated right-cell start, but place the divider at the midpoint of the actual whitespace gap.
-        sum+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
+        // The right edge of a repeated inter-column gutter is the left edge of the next cell.
+        // Keep clustering on rightStart and use that same stable cell-start coordinate.
+        sum+=g.rightStart; count++; maxGap=Math.max(maxGap,g.gap);
         baselines.add(Integer.valueOf(g.baseline));
         j++;
       }
