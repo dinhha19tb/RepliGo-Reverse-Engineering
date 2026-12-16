@@ -108,6 +108,8 @@ public final class TableReflowBuilderTest {
           "merged data must have one hard line-start marker at the start of the cell");
       for(WordObj w=data.firstWord.nextWord;w!=null;w=w.nextWord)
         check((w.firstChar.flags&0x80)==0,"a visual source wrap must not force a new Reflow line");
+      checkNormalizedWordSequence(heading,"heading");
+      checkNormalizedWordSequence(data,"data");
     }
   }
   private static int countChar(String value,char target) {
