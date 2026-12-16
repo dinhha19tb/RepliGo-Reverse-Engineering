@@ -299,7 +299,7 @@ public final class TableReflowBuilderTest {
           check(nForTest(headingBlock,"backgroundColor")==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
               "column "+col+" heading must retain its independent highlight background");
           String actual=read((BlockObj)headingBlock).replaceAll("\\s+","");
-          check(heading.equals(actual),"wrong repeated heading in column "+col+": expected "+heading+" got "+actual);
+          check((heading+":").equals(actual),"wrong repeated heading in column "+col+": expected "+heading+": got "+actual);
         }
         String expected=expectedCells.get(Integer.valueOf(row*4+col));
         if(expected==null) continue;
