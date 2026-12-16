@@ -782,55 +782,114 @@ public final class TableReflowBuilder {
    * sentence are not mistaken for table columns.
    */
   static List<Integer> inferColumnBounds(List<Object> lines,int tableLeft,int tableRight) {
-    List<LineBand> starts=new ArrayList<LineBand>();
+    // A TextLineObj is not necessarily a table-cell line: PDF extraction can
+    // put words from several adjacent cells on the same baseline. Therefore
+    // inspect the gaps BETWEEN WORDS, not the full extent of the TextLineObj.
+    List<GapBand> gaps=new ArrayList<GapBand>();
+    List<LineBand> lineBands=new ArrayList<LineBand>();
     List<Integer> fontSizes=new ArrayList<Integer>();
-    if(lines==null) return withOuterBounds(startsToBounds(starts,tableLeft,tableRight),tableLeft,tableRight);
+    if(lines==null) return withOuterBounds(new ArrayList<Integer>(),tableLeft,tableRight);
+
     for(Object line:lines) {
       try {
-        Object first=f(line,"firstWord").get(line);
-        Object last=f(line,"lastWord").get(line);
-        if(first==null || last==null) continue;
-        int left=n(first,"xBegin"), right=n(last,"xEnd");
-        if(right<=tableLeft || left>=tableRight || right<=left) continue;
-        LineBand band=new LineBand(left,right);
-        band.count=1;
-        starts.add(band);
-        fontSizes.add(Integer.valueOf(Math.max(1,n(first,"fontSize"))));
+        List<Object> words=new ArrayList<Object>();
+        for(Object w=f(line,"firstWord").get(line);w!=null;w=f(w,"nextWord").get(w))
+          words.add(w);
+        if(words.isEmpty()) continue;
+        Collections.sort(words,new Comparator<Object>() {
+          public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
+        });
+        int baseline=n(line,"baseline");
+        int lineLeft=n(words.get(0),"xBegin"), lineRight=n(words.get(words.size()-1),"xEnd");
+        if(lineRight>tableLeft && lineLeft<tableRight)
+          lineBands.add(new LineBand(Math.max(tableLeft,lineLeft),Math.min(tableRight,lineRight)));
+        int fs=Math.max(1,n(words.get(0),"fontSize"));
+        fontSizes.add(Integer.valueOf(fs));
+        int minGap=Math.max(12,(fs*11)/10);
+        for(int i=1;i<words.size();i++) {
+          int left=n(words.get(i-1),"xEnd"), right=n(words.get(i),"xBegin");
+          int gap=right-left;
+          if(gap>=minGap && right>tableLeft && left<tableRight) {
+            int center=left+(gap/2);
+            if(center>tableLeft+minGap && center<tableRight-minGap)
+              gaps.add(new GapBand(center,baseline,gap));
+          }
+        }
       } catch(Throwable ignored) {}
     }
-    Collections.sort(starts,new Comparator<LineBand>() {
-      public int compare(LineBand a,LineBand b) { return a.left-b.left; }
-    });
+
     int[] sizes=new int[fontSizes.size()];
     for(int i=0;i<sizes.length;i++) sizes[i]=fontSizes.get(i).intValue();
     Arrays.sort(sizes);
     int medianFont=sizes.length==0?12:sizes[sizes.length/2];
-    int gutter=Math.max(8,(medianFont*7)/10);
-    List<LineBand> merged=new ArrayList<LineBand>();
-    for(LineBand next:starts) {
-      if(merged.isEmpty()) { merged.add(next); continue; }
-      LineBand current=merged.get(merged.size()-1);
-      if(next.left<=current.right+gutter) {
-        current.right=Math.max(current.right,next.right);
-        current.count+=next.count;
-      } else {
-        merged.add(next);
+    int tolerance=Math.max(5,medianFont/2);
+    int minGap=Math.max(12,(medianFont*11)/10);
+
+    // Cluster repeated large whitespace gaps by X. A real column gutter
+    // recurs on several different baselines; an ordinary inter-word space
+    // generally does not. Count distinct baselines, not raw word pairs.
+    Collections.sort(gaps,new Comparator<GapBand>() {
+      public int compare(GapBand a,GapBand b) { return a.x-b.x; }
+    });
+    List<Integer> inferred=new ArrayList<Integer>();
+    int i=0;
+    while(i<gaps.size()) {
+      int sum=0,count=0,lastX=gaps.get(i).x;
+      Set<Integer> baselines=new HashSet<Integer>();
+      int j=i;
+      while(j<gaps.size() && gaps.get(j).x-lastX<=tolerance) {
+        GapBand g=gaps.get(j);
+        sum+=g.x; count++; baselines.add(Integer.valueOf(g.baseline));
+        lastX=g.x; j++;
+      }
+      if(baselines.size()>=2) {
+        int x=sum/Math.max(1,count);
+        if(x>tableLeft+minGap && x<tableRight-minGap)
+          inferred.add(Integer.valueOf(x));
+      }
+      i=j;
+    }
+
+    // Fallback for PDFs that store each cell as a separate TextLineObj, so
+    // there are no within-line word gaps to inspect. Repeated line starts and
+    // ends can still reveal stable gutters between adjacent text columns.
+    if(inferred.isEmpty()) {
+      Collections.sort(lineBands,new Comparator<LineBand>() {
+        public int compare(LineBand a,LineBand b) { return a.left-b.left; }
+      });
+      List<LineBand> merged=new ArrayList<LineBand>();
+      for(LineBand next:lineBands) {
+        if(merged.isEmpty()) { merged.add(next); continue; }
+        LineBand current=merged.get(merged.size()-1);
+        if(next.left<=current.right+minGap) {
+          current.right=Math.max(current.right,next.right);
+          current.count++;
+        } else merged.add(next);
+      }
+      for(int k=0;k<merged.size()-1;k++) {
+        LineBand a=merged.get(k), b=merged.get(k+1);
+        int gap=b.left-a.right;
+        if(gap>=minGap && a.count>=2 && b.count>=2)
+          inferred.add(Integer.valueOf(a.right+gap/2));
       }
     }
+
+    Collections.sort(inferred);
     List<Integer> bounds=new ArrayList<Integer>();
     bounds.add(Integer.valueOf(tableLeft));
-    for(int i=0;i<merged.size()-1;i++) {
-      LineBand a=merged.get(i), b=merged.get(i+1);
-      int gap=b.left-a.right;
-      // A column gutter must be materially wider than normal word spacing
-      // and have text on both sides; ignore isolated short lines.
-      if(gap<gutter || a.count<2 || b.count<2) continue;
-      int divider=a.right+(gap/2);
-      if(divider>bounds.get(bounds.size()-1).intValue()+gutter
-          && divider<tableRight-gutter) bounds.add(Integer.valueOf(divider));
+    for(Integer x:inferred) {
+      if(x.intValue()<=bounds.get(bounds.size()-1).intValue()+tolerance
+          || x.intValue()>=tableRight-tolerance) continue;
+      if(bounds.size()>1 && x.intValue()-bounds.get(bounds.size()-1).intValue()<minGap) continue;
+      bounds.add(x);
     }
     bounds.add(Integer.valueOf(tableRight));
     return bounds;
+  }
+
+  private static final class GapBand {
+    final int x,baseline,gap;
+    GapBand(int x,int baseline,int gap) { this.x=x; this.baseline=baseline; this.gap=gap; }
   }
 
   private static List<Integer> startsToBounds(List<LineBand> starts,int left,int right) {
