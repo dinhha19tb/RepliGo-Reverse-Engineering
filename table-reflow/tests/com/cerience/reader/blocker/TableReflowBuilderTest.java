@@ -274,9 +274,17 @@ public final class TableReflowBuilderTest {
     int originalObjectCount=table.objs.size();
 
     Vector output=TableReflowBuilder.prepare(owner);
+    StringBuilder actualBlocks=new StringBuilder();
+    for(int bi=1;bi<output.size();bi++) {
+      BlockObj bb=(BlockObj)output.elementAt(bi);
+      actualBlocks.append(" [").append(bi).append(",bg=").append(bb.backgroundColor)
+          .append(",y=").append(bb.yBegin).append("-").append(bb.yEnd)
+          .append(",text=").append(read(bb).replaceAll("\\s+","")).append("]");
+    }
     check(output.size()==36,
         "PDF page 13 must produce 15 repeated text headings plus 20 data cells and the unchanged source table; got "
-        +(output.size()-1)+" Table-2 blocks");
+        +(output.size()-1)+" Table-2 blocks; cols="+fixtureCols+", rows="+fixtureRows
+        +", blocks="+actualBlocks);
     check(output.elementAt(0)==table,"Table 1 must remain the original source table");
     check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
         "Table 1 source object list must remain unchanged");
