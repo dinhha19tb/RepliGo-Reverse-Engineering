@@ -12,11 +12,18 @@ package com.cerience.reader.blocker;
  */
 public final class ImageCoordinateMapper {
   private final double a, b, c, d, tx, ty;
-  private final double renderScale, renderTx, renderTy;
+  private final double renderScale, renderTx, renderTy, pageOriginX, pageOriginY;
   private final double determinant;
 
   public ImageCoordinateMapper(float[] bitmapToDevice, float renderScale,
       float renderTranslateX, float renderTranslateY) {
+    this(bitmapToDevice, renderScale, renderTranslateX, renderTranslateY, 0, 0);
+  }
+
+  /** pageOrigin is required for ImageObj's tile branch, whose calcMatrix maps
+   * the tile into a local tileSize rectangle rather than userBBox. */
+  public ImageCoordinateMapper(float[] bitmapToDevice, float renderScale,
+      float renderTranslateX, float renderTranslateY, double pageOriginX, double pageOriginY) {
     if (bitmapToDevice == null || bitmapToDevice.length < 9)
       throw new IllegalArgumentException("A 3x3 Android Matrix is required");
     if (!(renderScale > 0) || Float.isInfinite(renderScale) || Float.isNaN(renderScale))
@@ -26,6 +33,8 @@ public final class ImageCoordinateMapper {
     this.renderScale = renderScale;
     renderTx = renderTranslateX;
     renderTy = renderTranslateY;
+    this.pageOriginX = pageOriginX;
+    this.pageOriginY = pageOriginY;
     determinant = a * d - b * c;
     if (Math.abs(determinant) < 1.0e-12)
       throw new IllegalArgumentException("Image matrix is not invertible");
@@ -35,13 +44,13 @@ public final class ImageCoordinateMapper {
   public Point toPage(double pixelX, double pixelY) {
     double dx = a * pixelX + c * pixelY + tx;
     double dy = b * pixelX + d * pixelY + ty;
-    return new Point((dx - renderTx) / renderScale, (dy - renderTy) / renderScale);
+    return new Point(pageOriginX + (dx - renderTx) / renderScale, pageOriginY + (dy - renderTy) / renderScale);
   }
 
   /** Maps a PDF user/page location back to bitmap pixels. */
   public Point toBitmap(double pageX, double pageY) {
-    double dx = pageX * renderScale + renderTx - tx;
-    double dy = pageY * renderScale + renderTy - ty;
+    double dx = (pageX - pageOriginX) * renderScale + renderTx - tx;
+    double dy = (pageY - pageOriginY) * renderScale + renderTy - ty;
     return new Point((d * dx - c * dy) / determinant,
         (-b * dx + a * dy) / determinant);
   }
