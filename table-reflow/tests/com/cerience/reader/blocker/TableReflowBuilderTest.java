@@ -263,6 +263,13 @@ public final class TableReflowBuilderTest {
       for(PdfWord w:words) textLine.AddWord(pdfWord(w));
       table.AddObj(textLine);
     }
+    java.util.List<Object> fixtureLines=tableLines(table);
+    java.util.List<Integer> fixtureCols=TableReflowBuilder.inferColumnBounds(fixtureLines,39,466);
+    java.util.List<Integer> fixtureRows=TableReflowBuilder.inferHeaderSeparator(
+        fixtureLines,java.util.Arrays.asList(56,190,309,419,509,643),fixtureCols);
+    check(fixtureCols.size()==5,"PDF fixture must infer four columns; got "+fixtureCols);
+    check(fixtureRows.size()==7,"PDF fixture must infer the raster-only header separator; columns="
+        +fixtureCols+", rows="+fixtureRows+", baselines="+baselines.keySet());
     owner.blocks.addElement(table);
     int originalObjectCount=table.objs.size();
 
