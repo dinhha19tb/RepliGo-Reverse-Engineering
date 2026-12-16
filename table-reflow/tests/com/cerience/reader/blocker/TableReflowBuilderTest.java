@@ -92,34 +92,27 @@ public final class TableReflowBuilderTest {
       BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
       BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
       check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,"wrapped heading must retain highlight background");
-      check(headingBlock.objs.size()==1 && dataBlock.objs.size()==1,"wrapped heading and data must be separate blocks");
-      TextLineObj heading=(TextLineObj)headingBlock.objs.elementAt(0);
+      check(headingBlock.objs.size()==2 && dataBlock.objs.size()==2,
+          "each original visual baseline must remain a separate TextLineObj inside the same Reflow block");
+      TextLineObj headingFirst=(TextLineObj)headingBlock.objs.elementAt(0);
+      TextLineObj headingSecond=(TextLineObj)headingBlock.objs.elementAt(1);
       String[] expectedHeadings={"Abc:","Bde:","Cfg:"};
-      check(expectedHeadings[i].equals(read(heading)),
-          "source heading soft-wrap must merge into one logical line; expected "+expectedHeadings[i]+" got "+read(heading));
-      check(countChar(read(heading),':')==1,"merged heading must contain exactly one colon: "+read(heading));
-      check((heading.firstWord.firstChar.flags&0x80)!=0,"merged heading must start one hard Reflow line");
-      for(WordObj w=heading.firstWord.nextWord;w!=null;w=w.nextWord)
-        check((w.firstChar.flags&0x80)==0,"a visual heading wrap must not force a new Reflow line");
-      TextLineObj data=(TextLineObj)dataBlock.objs.elementAt(0);
-      check(expected[i].equals(read(data)),
-          "source soft-wrap must be merged into one logical cell string; expected "+expected[i]+" got "+read(data));
-      check((data.firstWord.firstChar.flags&0x80)!=0,
-          "merged data must have one hard line-start marker at the start of the cell");
-      for(WordObj w=data.firstWord.nextWord;w!=null;w=w.nextWord)
-        check((w.firstChar.flags&0x80)==0,"a visual source wrap must not force a new Reflow line");
-      checkNormalizedWordSequence(heading,"heading");
-      checkNormalizedWordSequence(data,"data");
-    }
-  }
-  private static void checkNormalizedWordSequence(TextLineObj line,String label) {
-    WordObj previous=null;
-    for(WordObj word=line.firstWord;word!=null;word=word.nextWord) {
-      if(previous!=null && word.baseline!=previous.baseline) {
-        check(word.xBegin>previous.xEnd,
-            label+" words from consecutive source baselines still overlap or use stale X coordinates");
-      }
-      previous=word;
+      check(expectedHeadings[i].equals(read(headingBlock)),
+          "source heading lines must retain reading order; expected "+expectedHeadings[i]+" got "+read(headingBlock));
+      check(countChar(read(headingBlock),':')==1,"heading must contain exactly one colon: "+read(headingBlock));
+      check((headingFirst.firstWord.firstChar.flags&0x80)!=0,"first heading line must mark the cell start");
+      check((headingSecond.firstWord.firstChar.flags&0x80)==0,
+          "a visual source wrap must not become a new hard paragraph start");
+      TextLineObj dataFirst=(TextLineObj)dataBlock.objs.elementAt(0);
+      TextLineObj dataSecond=(TextLineObj)dataBlock.objs.elementAt(1);
+      check(expected[i].equals(read(dataBlock)),
+          "source data lines must retain reading order; expected "+expected[i]+" got "+read(dataBlock));
+      check((dataFirst.firstWord.firstChar.flags&0x80)!=0,
+          "first data line must mark the cell start");
+      check((dataSecond.firstWord.firstChar.flags&0x80)==0,
+          "a visual data wrap must not become a new hard paragraph start");
+      check(dataFirst.baseline<dataSecond.baseline,
+          "source visual baselines must remain ordered instead of being flattened into synthetic X coordinates");
     }
   }
   private static int countChar(String value,char target) {
@@ -200,6 +193,11 @@ public final class TableReflowBuilderTest {
     WordObj w=new WordObj(x,y-8,x+78,y+2,y,12); CharObj first=null,prev=null;
     for(int i=0;i<s.length();i++){CharObj c=new CharObj(s.charAt(i));if(first==null)first=c;if(prev!=null){prev.nextChar=c;c.prevChar=prev;}prev=c;}
     w.firstChar=first;w.lastChar=prev;return w;
+  }
+  private static String read(BlockObj block) {
+    StringBuilder b=new StringBuilder();
+    for(int i=0;i<block.objs.size();i++) b.append(read((TextLineObj)block.objs.elementAt(i)));
+    return b.toString();
   }
   private static String read(TextLineObj l){
     StringBuilder b=new StringBuilder();
