@@ -7,7 +7,7 @@ package com.cerience.reader.blocker;
  */
 public final class ImageCoordinateMapperTest {
   public static void main(String[] args) {
-    testFullPageImage();
+    testExplicitImageBoundsMapping();
     testTileImage();
     testRotatedImage();
     testMirroredImages();
@@ -16,14 +16,15 @@ public final class ImageCoordinateMapperTest {
     System.out.println("ImageCoordinateMapper tests: PASS");
   }
 
-  private static void testFullPageImage() {
-    // 1109x1553 full-page image fitted into the device rectangle, then inverse
-    // RenderComps transform returns coordinates in PDF page space.
-    float sx = 511.4202f / 1109f, sy = 730.3884f / 1553f;
-    ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1}, 1f, 0, 0);
-    near(112.06, m.toPage(243, 0).x, .15, "full-page X");
-    near(189.53, m.toPage(411, 0).x, .15, "full-page second divider");
-    near(394.75, m.toPage(856, 0).x, .15, "full-page third divider");
+  private static void testExplicitImageBoundsMapping() {
+    // Synthetic affine example using the PDF's embedded-image rectangle.
+    // This verifies matrix inversion only; it does NOT establish that this
+    // rectangle equals the native ImageObj.userBBox used by the app.
+    float sx = 532.08f / 1109f, sy = 745.2f / 1553f;
+    ImageCoordinateMapper m = mapper(new float[]{sx,0,-10.4728f, 0,sy,-4.364f, 0,0,1}, 1f, 0, 0);
+    near(-10.4728, m.toPage(0, 0).x, 1e-4, "image left bound");
+    near(521.6072, m.toPage(1109, 0).x, .02, "image right bound");
+    near(-4.364, m.toPage(0, 0).y, 1e-3, "image top bound");
     roundTrip(m, 243, 800);
   }
 
