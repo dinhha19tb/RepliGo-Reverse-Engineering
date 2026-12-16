@@ -828,30 +828,63 @@ public final class TableReflowBuilder {
     int tolerance=Math.max(5,medianFont/2);
     int minGap=Math.max(12,(medianFont*11)/10);
 
-    // Cluster repeated large whitespace gaps by X. A real column gutter
-    // recurs on several different baselines; an ordinary inter-word space
-    // generally does not. Count distinct baselines, not raw word pairs.
+    // Cluster repeated large whitespace gaps by X. A table gutter must
+    // recur at nearly the same absolute X coordinate on several independent
+    // baselines. Use a fixed cluster anchor (not the previous sample): the
+    // previous implementation allowed chaining, so a long sequence of
+    // ordinary word spaces could merge into one broad, false "column band".
     Collections.sort(gaps,new Comparator<GapBand>() {
       public int compare(GapBand a,GapBand b) { return a.x-b.x; }
     });
-    List<Integer> inferred=new ArrayList<Integer>();
+    List<GapCandidate> candidates=new ArrayList<GapCandidate>();
     int i=0;
     while(i<gaps.size()) {
-      int sum=0,count=0,lastX=gaps.get(i).x;
+      int anchor=gaps.get(i).x, sum=0, count=0, maxGap=0;
       Set<Integer> baselines=new HashSet<Integer>();
       int j=i;
-      while(j<gaps.size() && gaps.get(j).x-lastX<=tolerance) {
+      while(j<gaps.size() && gaps.get(j).x-anchor<=tolerance) {
         GapBand g=gaps.get(j);
-        sum+=g.x; count++; baselines.add(Integer.valueOf(g.baseline));
-        lastX=g.x; j++;
+        sum+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
+        baselines.add(Integer.valueOf(g.baseline));
+        j++;
       }
       if(baselines.size()>=2) {
         int x=sum/Math.max(1,count);
         if(x>tableLeft+minGap && x<tableRight-minGap)
-          inferred.add(Integer.valueOf(x));
+          candidates.add(new GapCandidate(x,baselines.size(),maxGap));
       }
       i=j;
     }
+
+    // Do not turn every repeated inter-word space into a column. Rank gutter
+    // candidates by independent-line support first, then by actual whitespace
+    // width. This is especially important for scanned four-column tables:
+    // several ordinary word spaces can recur, but the true column gutters
+    // recur across many more baselines and are substantially wider.
+    Collections.sort(candidates,new Comparator<GapCandidate>() {
+      public int compare(GapCandidate a,GapCandidate b) {
+        if(a.baselines!=b.baselines) return b.baselines-a.baselines;
+        if(a.maxGap!=b.maxGap) return b.maxGap-a.maxGap;
+        return a.x-b.x;
+      }
+    });
+    int minimumSupport=Math.max(3,(int)Math.ceil(lineBands.size()*0.08));
+    List<Integer> selected=new ArrayList<Integer>();
+    for(GapCandidate candidate:candidates) {
+      if(candidate.baselines<minimumSupport) continue;
+      boolean duplicate=false;
+      for(Integer x:selected)
+        if(Math.abs(x.intValue()-candidate.x)<=Math.max(tolerance,minGap)) {
+          duplicate=true; break;
+        }
+      if(!duplicate) selected.add(Integer.valueOf(candidate.x));
+    }
+    // A table's gutter count cannot exceed the number of independent,
+    // repeated column starts visible in the source. Keep the strongest
+    // candidates; lower-ranked repeated spaces are not structural dividers.
+    if(selected.size()>3) selected=new ArrayList<Integer>(selected.subList(0,3));
+    Collections.sort(selected);
+    List<Integer> inferred=selected;
 
     // Fallback for PDFs that store each cell as a separate TextLineObj, so
     // there are no within-line word gaps to inspect. Repeated line starts and
@@ -888,6 +921,13 @@ public final class TableReflowBuilder {
     }
     bounds.add(Integer.valueOf(tableRight));
     return bounds;
+  }
+
+  private static final class GapCandidate {
+    final int x,baselines,maxGap;
+    GapCandidate(int x,int baselines,int maxGap) {
+      this.x=x; this.baselines=baselines; this.maxGap=maxGap;
+    }
   }
 
   private static final class GapBand {
