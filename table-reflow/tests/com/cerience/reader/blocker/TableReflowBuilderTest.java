@@ -5,7 +5,7 @@ public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
-    testBinaryIntervalLookup(); testRasterOnlyColumnInference();
+    testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -160,6 +160,28 @@ public final class TableReflowBuilderTest {
     line.AddWord(word(x,baseline,value));
     line.lastWord.xEnd=x+width;
     return line;
+  }
+  private static void testCompactHeaderDetection() {
+    java.util.TreeMap<Integer,java.util.TreeMap<Integer,java.util.List<Object>>> compact =
+        new java.util.TreeMap<Integer,java.util.TreeMap<Integer,java.util.List<Object>>>();
+    java.util.TreeMap<Integer,java.util.List<Object>> cell =
+        new java.util.TreeMap<Integer,java.util.List<Object>>();
+    cell.put(150,java.util.Arrays.<Object>asList(word(110,150,"Heading")));
+    cell.put(165,java.util.Arrays.<Object>asList(word(110,165,"wrapped")));
+    compact.put(0,cell);
+    check(TableReflowBuilder.isCompactHeaderRow(compact),
+        "a compact two-line heading should remain eligible for repetition");
+
+    java.util.TreeMap<Integer,java.util.TreeMap<Integer,java.util.List<Object>>> tall =
+        new java.util.TreeMap<Integer,java.util.TreeMap<Integer,java.util.List<Object>>>();
+    java.util.TreeMap<Integer,java.util.List<Object>> tallCell =
+        new java.util.TreeMap<Integer,java.util.List<Object>>();
+    tallCell.put(100,java.util.Arrays.<Object>asList(word(110,100,"Heading")));
+    tallCell.put(130,java.util.Arrays.<Object>asList(word(110,130,"first")));
+    tallCell.put(160,java.util.Arrays.<Object>asList(word(110,160,"data")));
+    tall.put(0,tallCell);
+    check(!TableReflowBuilder.isCompactHeaderRow(tall),
+        "a tall first band containing data must not be mistaken for a repeatable header");
   }
   private static void testFallback(){
     Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
