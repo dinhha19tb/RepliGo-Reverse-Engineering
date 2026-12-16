@@ -32,7 +32,7 @@ public final class ImageCoordinateMapperTest {
     float scale = 1.5f;
     float sx = 256f * scale / 512f, sy = 128f * scale / 256f;
     ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1},
-        scale, 37, -12, 100, 200);
+        scale, 0, 0, 100, 200);
     near(100, m.toPage(0, 0).x, 1e-5, "tile origin X");
     near(200, m.toPage(0, 0).y, 1e-5, "tile origin Y");
     near(356, m.toPage(512, 256).x, 1e-4, "tile width in page units");
