@@ -309,7 +309,7 @@ public final class TableReflowBuilderTest {
         String actual=read((BlockObj)dataBlock).replaceAll("\\s+","");
         check(expected.equals(actual),
             "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
-            +expected+" but got "+actual);
+            +expected+" but got "+actual+"; all blocks="+actualBlocks);
       }
     }
     check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
