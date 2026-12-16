@@ -920,19 +920,23 @@ public final class TableReflowBuilder {
     List<GapCandidate> candidates=new ArrayList<GapCandidate>();
     int i=0;
     while(i<gaps.size()) {
-      int anchor=gaps.get(i).rightStart, sum=0, count=0, maxGap=0;
+      int anchor=gaps.get(i).rightStart, sumMidpoints=0, count=0, maxGap=0;
       Set<Integer> baselines=new HashSet<Integer>();
       int j=i;
       while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
         GapBand g=gaps.get(j);
-        // The right edge of a repeated inter-column gutter is the left edge of the next cell.
-        // Keep clustering on rightStart and use that same stable cell-start coordinate.
-        sum+=g.rightStart; count++; maxGap=Math.max(maxGap,g.gap);
+        // Cluster by the repeated start of the right-hand text run, but place
+        // the divider at the center of the whitespace interval. The text-run
+        // start is a useful grouping anchor, not the physical column boundary:
+        // using it directly shifts dividers into the neighboring cell. Averaging
+        // midpoints only within this stable anchor band avoids mixing unrelated
+        // intra-cell gaps that happen to have similar centers.
+        sumMidpoints+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
         baselines.add(Integer.valueOf(g.baseline));
         j++;
       }
       if(baselines.size()>=2) {
-        int x=sum/Math.max(1,count);
+        int x=sumMidpoints/Math.max(1,count);
         if(x>tableLeft+minGap && x<tableRight-minGap)
           candidates.add(new GapCandidate(x,baselines.size(),maxGap));
       }
