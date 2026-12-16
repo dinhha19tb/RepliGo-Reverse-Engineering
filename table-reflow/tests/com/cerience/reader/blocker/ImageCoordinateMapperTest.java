@@ -1,0 +1,97 @@
+package com.cerience.reader.blocker;
+
+/**
+ * Standalone coordinate-mapping regression tests. Matrices below model the
+ * bitmap-to-device matrices emitted by ImageObj.calcMatrix after its rotation,
+ * mirror and rect-to-rect operations.
+ */
+public final class ImageCoordinateMapperTest {
+  public static void main(String[] args) {
+    testFullPageImage();
+    testTileImage();
+    testRotatedImage();
+    testMirroredImages();
+    testCropAndRenderNormalization();
+    testSingularMatrixRejected();
+    System.out.println("ImageCoordinateMapper tests: PASS");
+  }
+
+  private static void testFullPageImage() {
+    // 1109x1553 full-page image fitted into the device rectangle, then inverse
+    // RenderComps transform returns coordinates in PDF page space.
+    float sx = 511.4202f / 1109f, sy = 730.3884f / 1553f;
+    ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1}, 1f, 0, 0);
+    near(106.1, m.toPage(243, 0).x, .15, "full-page X");
+    near(186.7, m.toPage(411, 0).x, .15, "full-page second divider");
+    near(400.2, m.toPage(856, 0).x, .15, "full-page third divider");
+    roundTrip(m, 243, 800);
+  }
+
+  private static void testTileImage() {
+    // calcMatrix's tile branch fits the bitmap to tileSize*renderScale.
+    float scale = 1.5f;
+    float sx = 256f * scale / 512f, sy = 128f * scale / 256f;
+    ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1},
+        scale, 37, -12);
+    near(0, m.toPage(0, 0).x, 1e-5, "tile origin X");
+    near(0, m.toPage(0, 0).y, 1e-5, "tile origin Y");
+    near(256, m.toPage(512, 256).x, 1e-4, "tile width in page units");
+    near(128, m.toPage(512, 256).y, 1e-4, "tile height in page units");
+    roundTrip(m, 123.5, 201.25);
+  }
+
+  private static void testRotatedImage() {
+    // 90 degree rotation: (x,y) -> (-y,x), then rect-to-rect translation.
+    // Matrix represents the final ImageObj.calcMatrix output.
+    ImageCoordinateMapper m = mapper(new float[]{0,-2,400, 2,0,20, 0,0,1}, 2f, 10, 4);
+    near(190, m.toPage(100, 50).x, 1e-5, "rotated X");
+    near(108, m.toPage(100, 50).y, 1e-5, "rotated Y");
+    roundTrip(m, 100, 50);
+  }
+
+  private static void testMirroredImages() {
+    ImageCoordinateMapper horizontal = mapper(
+        new float[]{-1,0,300, 0,1,20, 0,0,1}, 1f, 0, 0);
+    near(200, horizontal.toPage(100, 20).x, 1e-5, "horizontal mirror");
+    roundTrip(horizontal, 100, 20);
+
+    ImageCoordinateMapper vertical = mapper(
+        new float[]{1,0,20, 0,-1,300, 0,0,1}, 1f, 0, 0);
+    near(120, vertical.toPage(20, 180).y, 1e-5, "vertical mirror");
+    roundTrip(vertical, 20, 180);
+  }
+
+  private static void testCropAndRenderNormalization() {
+    // Image is clipped/offset in device space; RenderComps maps device pixels
+    // back to PDF page coordinates with non-zero translation.
+    ImageCoordinateMapper m = mapper(
+        new float[]{.5f,0,15, 0,.5f,25, 0,0,1}, .5f, 10, 20);
+    near(30, m.toPage(20, 20).x, 1e-5, "translated/cropped X");
+    near(30, m.toPage(20, 20).y, 1e-5, "translated/cropped Y");
+    roundTrip(m, 20, 20);
+  }
+
+  private static void testSingularMatrixRejected() {
+    boolean rejected = false;
+    try { mapper(new float[]{1,2,0, 2,4,0, 0,0,1}, 1, 0, 0); }
+    catch (IllegalArgumentException expected) { rejected = true; }
+    check(rejected, "singular image transform must be rejected");
+  }
+
+  private static ImageCoordinateMapper mapper(float[] matrix, float scale, float tx, float ty) {
+    return new ImageCoordinateMapper(matrix, scale, tx, ty);
+  }
+  private static void roundTrip(ImageCoordinateMapper m, double x, double y) {
+    ImageCoordinateMapper.Point p = m.toPage(x, y);
+    ImageCoordinateMapper.Point q = m.toBitmap(p.x, p.y);
+    near(x, q.x, 1e-5, "round-trip X");
+    near(y, q.y, 1e-5, "round-trip Y");
+  }
+  private static void near(double expected, double actual, double tolerance, String label) {
+    if (Math.abs(expected-actual)>tolerance)
+      throw new AssertionError(label+": expected "+expected+" got "+actual);
+  }
+  private static void check(boolean ok, String message) {
+    if (!ok) throw new AssertionError(message);
+  }
+}
