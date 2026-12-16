@@ -176,6 +176,12 @@ public final class TableReflowBuilder {
             }
           });
           for(Object w:headingWords) shiftWord(w,shiftX,headerShiftY);
+          // The source cell may contain several PDF visual baselines. Once
+          // flattened into one logical TextLineObj, translate each later
+          // baseline after the previous one while preserving its intra-line
+          // word gaps. Blocker.makeReflowBlocks() derives spaces from these
+          // word bounds, so stale PDF X coordinates must not cross baselines.
+          normalizeVisualLineCoordinates(headingWords);
           if(!headingWords.isEmpty()) {
             int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
             for(Object w:headingWords) {
@@ -215,6 +221,9 @@ public final class TableReflowBuilder {
           int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
           for(Object w:dataWords) {
             shiftWord(w,shiftX,dataShiftY);
+          }
+          normalizeVisualLineCoordinates(dataWords);
+          for(Object w:dataWords) {
             x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
             x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
             fs=n(w,"fontSize");
@@ -527,6 +536,43 @@ public final class TableReflowBuilder {
 
   private static int sourceBlockHeight(Object sourceBlock) {
     return Math.max(1,n(sourceBlock,"yEnd")-n(sourceBlock,"yBegin"));
+  }
+
+  /**
+   * Convert words from multiple source-PDF baselines into one coherent
+   * horizontal sequence before they enter RepliGo's shared reflow engine.
+   * Words on the same visual baseline keep their original relative X gaps;
+   * each following baseline is translated so its first word follows the
+   * preceding baseline's last word with a normal inter-word advance.
+   * Only synthetic clones are passed here, never the source PDF objects.
+   */
+  static void normalizeVisualLineCoordinates(List<Object> words) throws Exception {
+    if(words==null || words.size()<2) return;
+    Object previous=null;
+    int i=0;
+    while(i<words.size()) {
+      int baseline=n(words.get(i),"baseline");
+      int end=i+1;
+      while(end<words.size()
+          && Math.abs((long)n(words.get(end),"baseline")-baseline)<=4) end++;
+      if(previous!=null) {
+        Object first=words.get(i);
+        int fontSize=Math.max(n(previous,"fontSize"),n(first,"fontSize"));
+        int normalWordGap=Math.max(1,fontSize/3);
+        int dx=n(previous,"xEnd")+normalWordGap-n(first,"xBegin");
+        for(int j=i;j<end;j++) shiftWordX(words.get(j),dx);
+      }
+      previous=words.get(end-1);
+      i=end;
+    }
+  }
+
+  private static void shiftWordX(Object word,int dx) throws Exception {
+    shiftField(word,"xBegin",dx); shiftField(word,"xEnd",dx);
+    for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
+      shiftField(ch,"xBegin",dx); shiftField(ch,"xEnd",dx);
+      shiftField(ch,"reflowXBegin",dx); shiftField(ch,"reflowXEnd",dx);
+    }
   }
 
   private static void shiftWord(Object word,int dx,int dy) throws Exception {
