@@ -5,7 +5,7 @@ public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
-    testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection();
+    testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection(); testHBeAgPage13PdfFixture();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
@@ -182,6 +182,126 @@ public final class TableReflowBuilderTest {
     check(!TableReflowBuilder.isCompactHeaderRow(tall),
         "a tall first band containing data must not be mistaken for a repeatable header");
   }
+  /**
+   * Regression fixture extracted from the actual one-page PDF
+   * "Bảng lỗi 2.pdf" (page number printed in the document: 13).
+   *
+   * The fixture contains source text words with PDF-space bounding boxes.
+   * Its visible grid has four columns, six rows (header + five data rows),
+   * only the outside vertical vector strokes, and no vector stroke under
+   * the header. The three inner column dividers and header separator are
+   * visible in the rendered PDF but are raster-only.
+   */
+  private static void testHBeAgPage13PdfFixture() throws Exception {
+    java.io.File wordsFile=new java.io.File("table-reflow/tests/fixtures/hbeag-page13-words.tsv");
+    java.io.File expectedFile=new java.io.File("table-reflow/tests/fixtures/hbeag-page13-expected.tsv");
+    check(wordsFile.isFile() && expectedFile.isFile(),
+        "real PDF page-13 fixture files must be present in the repository root");
+
+    java.util.TreeMap<Integer,java.util.List<PdfWord>> baselines=
+        new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
+    java.util.List<String> expected=new java.util.ArrayList<String>();
+    java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(wordsFile));
+    String line;
+    while((line=reader.readLine())!=null) {
+      if(line.length()==0 || line.charAt(0)=='#') continue;
+      String[] p=line.split("\\t",7);
+      check(p.length==7,"malformed PDF word fixture line: "+line);
+      int x0=Integer.parseInt(p[2]), y0=Integer.parseInt(p[3]);
+      int x1=Integer.parseInt(p[4]), y1=Integer.parseInt(p[5]);
+      int baseline=y1;
+      Integer key=null;
+      for(Integer candidate:baselines.keySet())
+        if(Math.abs(candidate.intValue()-baseline)<=3) { key=candidate; break; }
+      if(key==null) { key=Integer.valueOf(baseline); baselines.put(key,new java.util.ArrayList<PdfWord>()); }
+      baselines.get(key).add(new PdfWord(x0,y0,x1,y1,p[6]));
+    }
+    reader.close();
+
+    reader=new java.io.BufferedReader(new java.io.FileReader(expectedFile));
+    while((line=reader.readLine())!=null) {
+      if(line.length()==0 || line.charAt(0)=='#') continue;
+      String[] p=line.split("\\t",3);
+      check(p.length==3,"malformed expected-cell fixture line: "+line);
+      if(p[2].length()>0) expected.add(p[2]);
+    }
+    reader.close();
+
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(39,56,466,643,0,-1,3,0,0);
+    // The PDF contains only the two outside vertical vector strokes.
+    table.AddObj(new PathColl(40,56,40,643,false,true));
+    table.AddObj(new PathColl(466,56,466,643,false,true));
+    // These four internal horizontal rules are present in the source PDF.
+    // The header-bottom separator at y=86 is raster-only and intentionally
+    // absent, so the test requires text geometry to recover that row edge.
+    for(int y:new int[]{190,309,419,509,643})
+      table.AddObj(new PathColl(39,y,466,y,true,false));
+
+    for(java.util.Map.Entry<Integer,java.util.List<PdfWord>> entry:baselines.entrySet()) {
+      java.util.List<PdfWord> words=entry.getValue();
+      java.util.Collections.sort(words,new java.util.Comparator<PdfWord>() {
+        public int compare(PdfWord a,PdfWord b) { return a.x0-b.x0; }
+      });
+      int x0=Integer.MAX_VALUE,y0=Integer.MAX_VALUE,x1=Integer.MIN_VALUE,y1=Integer.MIN_VALUE;
+      for(PdfWord w:words) {
+        x0=Math.min(x0,w.x0); y0=Math.min(y0,w.y0);
+        x1=Math.max(x1,w.x1); y1=Math.max(y1,w.y1);
+      }
+      TextLineObj textLine=new TextLineObj(x0,y0,x1,y1,entry.getKey().intValue(),0,13,0,0);
+      for(PdfWord w:words) textLine.AddWord(pdfWord(w));
+      table.AddObj(textLine);
+    }
+    owner.blocks.addElement(table);
+    int originalObjectCount=table.objs.size();
+
+    Vector output=TableReflowBuilder.prepare(owner);
+    check(output.size()==expected.size()+1,
+        "PDF page 13 must produce one source table plus "+expected.size()
+        +" non-empty cells (4 columns x 6 rows, excluding the rasterized empty header label); got "
+        +(output.size()-1)+" cell blocks");
+    check(output.elementAt(0)==table,"Table 1 must remain the original source table");
+    check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
+        "Table 1 source object list must remain unchanged");
+
+    for(int i=0;i<expected.size();i++) {
+      Object block=output.elementAt(i+1);
+      check(nForTest(block,"type")==1,"PDF page-13 output "+i+" must be a Table-2 text cell");
+      String actual=read((BlockObj)block).replaceAll("\\s+","");
+      check(expected.get(i).equals(actual),
+          "PDF page-13 cell "+i+" has words from another cell or lost words. Expected "
+          +expected.get(i)+" but got "+actual);
+    }
+  }
+
+  private static int nForTest(Object o,String name) throws Exception {
+    java.lang.reflect.Field field=o.getClass().getDeclaredField(name);
+    field.setAccessible(true);
+    return field.getInt(o);
+  }
+
+  private static WordObj pdfWord(PdfWord p) {
+    WordObj w=new WordObj(p.x0,p.y0,p.x1,p.y1,p.y1,13);
+    CharObj first=null,previous=null;
+    int width=Math.max(1,p.x1-p.x0);
+    for(int i=0;i<p.text.length();i++) {
+      CharObj c=new CharObj(p.text.charAt(i));
+      c.xBegin=p.x0+(width*i)/Math.max(1,p.text.length());
+      c.xEnd=p.x0+(width*(i+1))/Math.max(1,p.text.length());
+      c.yBegin=p.y0; c.yEnd=p.y1; c.fontSize=13;
+      if(first==null) first=c;
+      if(previous!=null) { previous.nextChar=c; c.prevChar=previous; }
+      previous=c;
+    }
+    w.firstChar=first; w.lastChar=previous;
+    return w;
+  }
+
+  private static final class PdfWord {
+    final int x0,y0,x1,y1; final String text;
+    PdfWord(int a,int b,int c,int d,String s) { x0=a;y0=b;x1=c;y1=d;text=s; }
+  }
+
   private static void testFallback(){
     Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
     table.AddObj(line(50,new String[]{"keep"})); owner.blocks.addElement(table);
