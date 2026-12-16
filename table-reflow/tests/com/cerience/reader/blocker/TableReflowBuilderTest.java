@@ -233,7 +233,7 @@ public final class TableReflowBuilderTest {
       if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no text-layer glyphs
       java.util.Collections.sort(cell,new java.util.Comparator<PdfWord>() {
         public int compare(PdfWord a,PdfWord b) {
-          int y=a.y0-b.y0; return y!=0?y:a.x0-b.x0;
+          int y=a.y1-b.y1; return y!=0?y:a.x0-b.x0;
         }
       });
       StringBuilder value=new StringBuilder();
