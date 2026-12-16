@@ -8,8 +8,11 @@ The compressed `hbeag-page13-words.tsv.gz.b64` file contains the PDF text-layer 
 
 The gold cell labels were assigned against the visible table in the rendered PDF, not inferred by the code under test. This gives the regression test an independent expected answer for every extractable word.
 
-Expected grid:
-- 4 columns with vertical boundaries approximately x = 39.69, 112, 189, 396, 465.69 PDF points.
+Expected grid (word-cell labels; not a raster-detector oracle):
+- The previous approximate inner boundaries x = 112, 189, 396 PDF points must not be used as exact raster line coordinates.
+- For the embedded 1109-pixel-wide page image, `ImageObj.calcMatrix()` fits the bitmap to the page `userBBox`/`devBBox`. Using the page width 511.4202 points gives `x_page = pixel_x * 511.4202 / 1109` (with the page origin supplied separately).
+- The measured vertical raster peaks at pixel x = 243, 411, 856 therefore map to approximately x = 112.06, 189.53, 394.75 PDF points. The third peak still differs from the old approximate 396-point label and needs its own boundary calibration; do not hide this residual with a constant offset.
+- The older image-rectangle/crop-box normalization (which produced about 106.1, 186.7, 400.2) is not the transform used by `ImageObj.calcMatrix()` and must not be used to validate the app's raster detector.
 - 6 rows (one heading row and five data rows) with horizontal boundaries approximately y = 56.12, 86, 189.56, 308.96, 419.36, 509.36, 642.8 PDF points.
 - Only the two outside vertical strokes and the lower horizontal row separators are available as vector paths. The inner column dividers and header-bottom separator are visible in the rendered page but are raster-only.
 
