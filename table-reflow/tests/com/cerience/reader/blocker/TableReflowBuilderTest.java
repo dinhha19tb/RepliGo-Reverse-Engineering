@@ -229,6 +229,9 @@ public final class TableReflowBuilderTest {
     reader.close();
     java.util.Map<Integer,String> expectedCells=new java.util.TreeMap<Integer,String>();
     java.util.Map<Integer,java.util.List<String>> expectedWords=new java.util.TreeMap<Integer,java.util.List<String>>();
+    int fixtureWordCount=0;
+    for(java.util.List<PdfWord> cellWords:goldCells.values()) fixtureWordCount+=cellWords.size();
+    check(fixtureWordCount>0,"PDF fixture contains no extracted words");
     for(int key=0;key<24;key++) {
       java.util.List<PdfWord> cell=goldCells.get(Integer.valueOf(key));
       if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no text-layer glyphs
@@ -280,6 +283,7 @@ public final class TableReflowBuilderTest {
         "PDF fixture must recover the raster-only header separator at y=86; got "+fixtureRows);
     owner.blocks.addElement(table);
     int originalObjectCount=table.objs.size();
+    Vector originalObjects=(Vector)table.objs.clone();
 
     Vector output=TableReflowBuilder.prepare(owner);
     check(output.size()==36,
@@ -288,8 +292,13 @@ public final class TableReflowBuilderTest {
     check(output.elementAt(0)==table,"Table 1 must remain the original source table");
     check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
         "Table 1 source object list must remain unchanged");
+    for(int i=0;i<originalObjects.size();i++)
+      check(table.objs.elementAt(i)==originalObjects.elementAt(i),
+          "Table 1 object "+i+" was replaced or reordered while constructing Table 2");
 
     int outputIndex=1;
+    int emittedDataWordCount=0;
+    int checkedDataCellCount=0;
     for(int row=1;row<6;row++) {
       for(int col=0;col<4;col++) {
         String heading=expectedCells.get(Integer.valueOf(col)); // row 0 heading for this column
@@ -311,10 +320,36 @@ public final class TableReflowBuilderTest {
         check(expectedCellWords.equals(actualWords),
             "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
             +expectedCellWords+" but got "+actualWords);
+        emittedDataWordCount+=actualWords.size();
+        checkedDataCellCount++;
       }
     }
     check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
+    int expectedDataCellCount=0;
+    int expectedDataWordCount=0;
+    for(int row=1;row<6;row++) for(int col=0;col<4;col++) {
+      java.util.List<String> words=expectedWords.get(Integer.valueOf(row*4+col));
+      if(words!=null && !words.isEmpty()) {
+        expectedDataCellCount++;
+        expectedDataWordCount+=words.size();
+      }
+    }
+    check(checkedDataCellCount==expectedDataCellCount,
+        "not every non-empty data cell in the 5x4 PDF matrix was checked: expected "
+        +expectedDataCellCount+" checked "+checkedDataCellCount);
+    check(emittedDataWordCount==expectedDataWordCount && emittedDataWordCount==fixtureWordCount
+        - countHeaderFixtureWords(expectedWords),
+        "aggregate data word count mismatch: fixture="+fixtureWordCount
+        +" dataExpected="+expectedDataWordCount+" dataActual="+emittedDataWordCount);
+  }
 
+  private static int countHeaderFixtureWords(java.util.Map<Integer,java.util.List<String>> words) {
+    int count=0;
+    for(int col=0;col<4;col++) {
+      java.util.List<String> header=words.get(Integer.valueOf(col));
+      if(header!=null) count+=header.size();
+    }
+    return count;
   }
 
   private static java.util.List<String> readWords(BlockObj block) {
