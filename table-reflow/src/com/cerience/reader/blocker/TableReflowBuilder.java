@@ -132,7 +132,12 @@ public final class TableReflowBuilder {
     // Treat the first source row as a header only when every column has
     // content. Otherwise retain the legacy cell-by-cell layout rather than
     // guessing which row contains headings.
-    boolean repeatHeaders=headerRow!=null && headerRow.size()==colCount && isCompactHeaderRow(headerRow);
+    // A heading can be raster-only in one or more columns. Require at least
+    // two thirds of the columns to contain compact heading text; the missing
+    // label remains an empty visual cell and must not disable all headings.
+    boolean repeatHeaders=headerRow!=null
+        && headerRow.size()>=Math.max(2,(colCount*2+2)/3)
+        && isCompactHeaderRow(headerRow);
     int firstDataRow=repeatHeaders?1:0;
     int totalCells=0;
     for(Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
