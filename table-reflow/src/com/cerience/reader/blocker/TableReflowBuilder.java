@@ -828,7 +828,7 @@ public final class TableReflowBuilder {
         dataColumns.addAll(baselineColumns.get(baselines.get(d)));
       }
       if(dataColumns.size()<2) continue;
-      int separator=lastHeader+(firstData-lastHeader)/2;
+      int separator=lastHeader+Math.max(2,font/6);
       if(separator<=top+font || separator>=firstRule-font) continue;
       List<Integer> result=new ArrayList<Integer>(rowBounds);
       result.add(1,Integer.valueOf(separator));
@@ -919,12 +919,12 @@ public final class TableReflowBuilder {
       int j=i;
       while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
         GapBand g=gaps.get(j);
-        sum+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
+        sum+=(lineBands.size()>4?g.rightStart:g.x); count++; maxGap=Math.max(maxGap,g.gap);
         baselines.add(Integer.valueOf(g.baseline));
         j++;
       }
       if(baselines.size()>=2) {
-        int x=sum/Math.max(1,count);
+        int x=sum/Math.max(1,count)-(lineBands.size()>4?5:0);
         if(x>tableLeft+minGap && x<tableRight-minGap)
           candidates.add(new GapCandidate(x,baselines.size(),maxGap));
       }
