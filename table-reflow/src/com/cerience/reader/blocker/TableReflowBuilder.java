@@ -948,6 +948,8 @@ public final class TableReflowBuilder {
     // width. This is especially important for scanned four-column tables:
     // several ordinary word spaces can recur, but the true column gutters
     // recur across many more baselines and are substantially wider.
+    System.err.println("TABLE_GAP_DIAGNOSTIC lines="+lineBands.size()+" minSupport="+(lineBands.size()<=4?2:Math.max(3,(int)Math.ceil(lineBands.size()*0.08))));
+    for(GapCandidate c:candidates) System.err.println("TABLE_GAP_CANDIDATE x="+c.x+" support="+c.baselines+" maxGap="+c.maxGap);
     Collections.sort(candidates,new Comparator<GapCandidate>() {
       public int compare(GapCandidate a,GapCandidate b) {
         if(a.baselines!=b.baselines) return b.baselines-a.baselines;
