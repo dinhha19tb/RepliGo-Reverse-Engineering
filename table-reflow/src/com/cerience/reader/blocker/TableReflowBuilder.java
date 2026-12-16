@@ -82,6 +82,10 @@ public final class TableReflowBuilder {
     List<Integer> rows=withOuterBounds(cluster(hy,5),n(table,"yBegin"),n(table,"yEnd"));
     if(cols.size()<3) cols=inferColumnBounds(lines,cols.get(0),cols.get(cols.size()-1));
     if (lines.isEmpty() || cols.size()<3 || rows.size()<2) return null;
+    // Scanned tables frequently rasterize the separator directly below the
+    // column headings. Recover that one missing edge from the vertical gap
+    // between the compact heading baselines and the first data baseline.
+    rows=inferHeaderSeparator(lines,rows,cols);
 
     int rowCount=rows.size()-1, colCount=cols.size()-1, wordsPlaced=0, charsPlaced=0;
     TreeMap<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> cells =
@@ -760,6 +764,55 @@ public final class TableReflowBuilder {
       }
     }
     return maxLinesInCell<=2 && max-min<=Math.max(24,(font*2));
+  }
+
+  /**
+   * Recover a raster-only separator below a compact table heading. Only the
+   * first vector-bounded band is considered: later large gaps are often
+   * paragraph spacing inside long cells and must not create false rows.
+   */
+  static List<Integer> inferHeaderSeparator(List<Object> lines,List<Integer> rowBounds,
+                                             List<Integer> colBounds) {
+    if(lines==null || rowBounds==null || rowBounds.size()<2
+        || colBounds==null || colBounds.size()<3) return rowBounds;
+    final int top=rowBounds.get(0).intValue();
+    final int firstRule=rowBounds.get(1).intValue();
+    TreeMap<Integer,Set<Integer>> baselineColumns=new TreeMap<Integer,Set<Integer>>();
+    int font=12;
+    for(Object line:lines) {
+      try {
+        int baseline=n(line,"baseline");
+        if(baseline<=top || baseline>=firstRule) continue;
+        Set<Integer> occupied=baselineColumns.get(Integer.valueOf(baseline));
+        if(occupied==null) {
+          occupied=new HashSet<Integer>();
+          baselineColumns.put(Integer.valueOf(baseline),occupied);
+        }
+        for(Object word=f(line,"firstWord").get(line);word!=null;word=f(word,"nextWord").get(word)) {
+          int col=interval(colBounds,(n(word,"xBegin")+n(word,"xEnd"))/2);
+          if(col>=0 && col<colBounds.size()-1) occupied.add(Integer.valueOf(col));
+          font=Math.max(1,n(word,"fontSize"));
+        }
+      } catch(Throwable ignored) {}
+    }
+    if(baselineColumns.size()<2) return rowBounds;
+    List<Integer> baselines=new ArrayList<Integer>(baselineColumns.keySet());
+    int minimumGap=Math.max(14,(font*3)/2);
+    // Heading is intentionally limited to at most two visual baselines.
+    for(int i=1;i<baselines.size() && i<=2;i++) {
+      int previous=baselines.get(i-1).intValue();
+      int next=baselines.get(i).intValue();
+      if(next-previous<minimumGap) continue;
+      int headerColumns=baselineColumns.get(Integer.valueOf(previous)).size();
+      int dataColumns=baselineColumns.get(Integer.valueOf(next)).size();
+      if(headerColumns<2 || dataColumns<2) continue;
+      int separator=previous+(next-previous)/2;
+      if(separator<=top+font || separator>=firstRule-font) continue;
+      List<Integer> result=new ArrayList<Integer>(rowBounds);
+      result.add(1,Integer.valueOf(separator));
+      return result;
+    }
+    return rowBounds;
   }
 
   private static List<Integer> withOuterBounds(List<Integer> bounds,int left,int right) {
