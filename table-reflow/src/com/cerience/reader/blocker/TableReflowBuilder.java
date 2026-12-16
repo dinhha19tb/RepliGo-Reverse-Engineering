@@ -803,15 +803,24 @@ public final class TableReflowBuilder {
     if(baselineColumns.size()<2) return rowBounds;
     List<Integer> baselines=new ArrayList<Integer>(baselineColumns.keySet());
     int minimumGap=Math.max(14,(font*3)/2);
-    // Heading is intentionally limited to at most two visual baselines.
-    for(int i=1;i<baselines.size() && i<=2;i++) {
-      int previous=baselines.get(i-1).intValue();
-      int next=baselines.get(i).intValue();
-      if(next-previous<minimumGap) continue;
-      int headerColumns=baselineColumns.get(Integer.valueOf(previous)).size();
-      int dataColumns=baselineColumns.get(Integer.valueOf(next)).size();
-      if(headerColumns<2 || dataColumns<2) continue;
-      int separator=previous+(next-previous)/2;
+    // A heading may wrap onto two visual baselines (for example
+    // "Trạng thái" / "HBeAg"). Do not require each individual baseline to
+    // occupy several columns: union the occupied columns across the compact
+    // heading band, then compare its LAST baseline with the first data line.
+    // This avoids mistaking the second line of a wrapped heading for data.
+    for(int headerEnd=0;headerEnd<baselines.size() && headerEnd<2;headerEnd++) {
+      int firstHeader=baselines.get(0).intValue();
+      int lastHeader=baselines.get(headerEnd).intValue();
+      if(lastHeader-firstHeader>Math.max(24,font*2)) break;
+      Set<Integer> headingColumns=new HashSet<Integer>();
+      for(int h=0;h<=headerEnd;h++)
+        headingColumns.addAll(baselineColumns.get(baselines.get(h)));
+      if(headingColumns.size()<2 || headerEnd+1>=baselines.size()) continue;
+      int firstData=baselines.get(headerEnd+1).intValue();
+      if(firstData-lastHeader<minimumGap) continue;
+      int dataColumns=baselineColumns.get(baselines.get(headerEnd+1)).size();
+      if(dataColumns<2) continue;
+      int separator=lastHeader+(firstData-lastHeader)/2;
       if(separator<=top+font || separator>=firstRule-font) continue;
       List<Integer> result=new ArrayList<Integer>(rowBounds);
       result.add(1,Integer.valueOf(separator));
