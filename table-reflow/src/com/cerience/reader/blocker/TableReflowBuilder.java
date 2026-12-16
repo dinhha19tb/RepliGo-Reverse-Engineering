@@ -128,7 +128,7 @@ public final class TableReflowBuilder {
     // Treat the first source row as a header only when every column has
     // content. Otherwise retain the legacy cell-by-cell layout rather than
     // guessing which row contains headings.
-    boolean repeatHeaders=headerRow!=null && headerRow.size()==colCount;
+    boolean repeatHeaders=headerRow!=null && headerRow.size()==colCount && isCompactHeaderRow(headerRow);
     int firstDataRow=repeatHeaders?1:0;
     int totalCells=0;
     for(Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
@@ -736,6 +736,30 @@ public final class TableReflowBuilder {
       } catch(NoSuchFieldException ignored) {}
     }
     throw new NoSuchFieldException(name);
+  }
+
+  /**
+   * A first table band is a repeatable heading only when it is vertically
+   * compact. Some scanned tables have no vector rule below their column
+   * labels, so the first detected band also contains the first data row.
+   * Repeating that tall band as a heading would silently discard the first
+   * data row and duplicate its contents before every later cell.
+   */
+  static boolean isCompactHeaderRow(
+      TreeMap<Integer,TreeMap<Integer,List<Object>>> headerRow) {
+    if(headerRow==null || headerRow.isEmpty()) return false;
+    int min=Integer.MAX_VALUE, max=Integer.MIN_VALUE, maxLinesInCell=0, font=12;
+    for(TreeMap<Integer,List<Object>> cell:headerRow.values()) {
+      if(cell==null || cell.isEmpty()) return false;
+      maxLinesInCell=Math.max(maxLinesInCell,cell.size());
+      for(Integer baseline:cell.keySet()) {
+        min=Math.min(min,baseline.intValue());
+        max=Math.max(max,baseline.intValue());
+        List<Object> words=cell.get(baseline);
+        if(words!=null && !words.isEmpty()) font=Math.max(font,n(words.get(0),"fontSize"));
+      }
+    }
+    return maxLinesInCell<=2 && max-min<=Math.max(24,(font*2));
   }
 
   private static List<Integer> withOuterBounds(List<Integer> bounds,int left,int right) {
