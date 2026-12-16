@@ -802,16 +802,16 @@ public final class TableReflowBuilder {
     }
     if(baselineColumns.size()<2) return rowBounds;
     List<Integer> baselines=new ArrayList<Integer>(baselineColumns.keySet());
-    int minimumGap=Math.max(14,(font*3)/2);
+    int minimumGap=Math.max(12,(font*11)/10);
     // A heading may wrap onto two visual baselines (for example
     // "Trạng thái" / "HBeAg"). Do not require each individual baseline to
     // occupy several columns: union the occupied columns across the compact
     // heading band, then compare its LAST baseline with the first data line.
     // This avoids mistaking the second line of a wrapped heading for data.
-    for(int headerEnd=0;headerEnd<baselines.size() && headerEnd<2;headerEnd++) {
+    for(int headerEnd=0;headerEnd<baselines.size() && headerEnd<3;headerEnd++) {
       int firstHeader=baselines.get(0).intValue();
       int lastHeader=baselines.get(headerEnd).intValue();
-      if(lastHeader-firstHeader>Math.max(24,font*2)) break;
+      if(lastHeader-firstHeader>Math.max(30,font*3)) break;
       Set<Integer> headingColumns=new HashSet<Integer>();
       for(int h=0;h<=headerEnd;h++)
         headingColumns.addAll(baselineColumns.get(baselines.get(h)));
