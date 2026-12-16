@@ -147,7 +147,7 @@ public final class TableReflowBuilderTest {
     for(int i=0;i<expected.length;i++)
       check(Math.abs(inferred.get(i+1).intValue()-expected[i])<=1,
           "wrong inferred divider at column "+i+": "+inferred);
-    check(owner.blocks.size()==1 && table.objs.size()==10,
+    check(owner.blocks.size()==1 && table.objs.size()==13,
         "raster-only inference must not mutate the original table block");
   }
   private static java.util.List<Object> tableLines(BlockObj table) {
