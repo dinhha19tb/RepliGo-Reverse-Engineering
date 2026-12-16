@@ -44,7 +44,7 @@ public final class ImageCoordinateMapperTest {
     // 90 degree rotation: (x,y) -> (-y,x), then rect-to-rect translation.
     // Matrix represents the final ImageObj.calcMatrix output.
     ImageCoordinateMapper m = mapper(new float[]{0,-2,400, 2,0,20, 0,0,1}, 2f, 10, 4);
-    near(190, m.toPage(100, 50).x, 1e-5, "rotated X");
+    near(145, m.toPage(100, 50).x, 1e-5, "rotated X");
     near(108, m.toPage(100, 50).y, 1e-5, "rotated Y");
     roundTrip(m, 100, 50);
   }
