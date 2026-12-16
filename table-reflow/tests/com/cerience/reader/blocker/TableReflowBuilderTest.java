@@ -200,7 +200,6 @@ public final class TableReflowBuilderTest {
         new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
     java.util.TreeMap<Integer,java.util.List<PdfWord>> goldCells=
         new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
-    StringBuilder singleAWords=new StringBuilder();
     StringBuilder encoded=new StringBuilder();
     java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(wordsFile));
     String line;
@@ -218,8 +217,6 @@ public final class TableReflowBuilderTest {
       int x1=Integer.parseInt(p[4]), y1=Integer.parseInt(p[5]);
       int baseline=y1;
       PdfWord pdfWord=new PdfWord(row,col,x0,y0,x1,y1,p[6]);
-      if("a".equals(p[6])) singleAWords.append(" row=").append(row).append(" col=").append(col)
-          .append(" box=").append(x0).append(",").append(y0).append("-").append(x1).append(",").append(y1);
       Integer cellKey=Integer.valueOf(row*4+col);
       if(!goldCells.containsKey(cellKey)) goldCells.put(cellKey,new java.util.ArrayList<PdfWord>());
       goldCells.get(cellKey).add(pdfWord);
@@ -275,23 +272,19 @@ public final class TableReflowBuilderTest {
     java.util.List<Integer> fixtureRows=TableReflowBuilder.inferHeaderSeparator(
         fixtureLines,java.util.Arrays.asList(56,190,309,419,509,643),fixtureCols);
     check(fixtureCols.size()==5,"PDF fixture must infer four columns; got "+fixtureCols);
-    check(fixtureRows.size()==7,"PDF fixture must infer the raster-only header separator; columns="
-        +fixtureCols+", rows="+fixtureRows+", baselines="+baselines.keySet());
+    int[] expectedDividers={112,189,396};
+    for(int i=0;i<expectedDividers.length;i++)
+      check(Math.abs(fixtureCols.get(i+1).intValue()-expectedDividers[i])<=5,
+          "wrong inferred PDF column "+(i+1)+" boundary: "+fixtureCols);
+    check(fixtureRows.size()==7 && fixtureRows.get(1).intValue()==86,
+        "PDF fixture must recover the raster-only header separator at y=86; got "+fixtureRows);
     owner.blocks.addElement(table);
     int originalObjectCount=table.objs.size();
 
     Vector output=TableReflowBuilder.prepare(owner);
-    StringBuilder actualBlocks=new StringBuilder();
-    for(int bi=1;bi<output.size();bi++) {
-      BlockObj bb=(BlockObj)output.elementAt(bi);
-      actualBlocks.append(" [").append(bi).append(",bg=").append(bb.backgroundColor)
-          .append(",y=").append(bb.yBegin).append("-").append(bb.yEnd)
-          .append(",text=").append(read(bb).replaceAll("\\s+","")).append("]");
-    }
     check(output.size()==36,
         "PDF page 13 must produce 15 repeated text headings plus 20 data cells and the unchanged source table; got "
-        +(output.size()-1)+" Table-2 blocks; cols="+fixtureCols+", rows="+fixtureRows
-        +", blocks="+actualBlocks);
+        +(output.size()-1)+" Table-2 blocks");
     check(output.elementAt(0)==table,"Table 1 must remain the original source table");
     check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
         "Table 1 source object list must remain unchanged");
@@ -317,7 +310,7 @@ public final class TableReflowBuilderTest {
         java.util.List<String> expectedCellWords=expectedWords.get(Integer.valueOf(row*4+col));
         check(expectedCellWords.equals(actualWords),
             "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
-            +expectedCellWords+" but got "+actualWords+"; all blocks="+actualBlocks+"; standalone-a="+singleAWords);
+            +expectedCellWords+" but got "+actualWords);
       }
     }
     check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
