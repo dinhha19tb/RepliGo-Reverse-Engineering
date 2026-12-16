@@ -200,6 +200,7 @@ public final class TableReflowBuilderTest {
         new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
     java.util.TreeMap<Integer,java.util.List<PdfWord>> goldCells=
         new java.util.TreeMap<Integer,java.util.List<PdfWord>>();
+    StringBuilder singleAWords=new StringBuilder();
     StringBuilder encoded=new StringBuilder();
     java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(wordsFile));
     String line;
@@ -217,6 +218,8 @@ public final class TableReflowBuilderTest {
       int x1=Integer.parseInt(p[4]), y1=Integer.parseInt(p[5]);
       int baseline=y1;
       PdfWord pdfWord=new PdfWord(row,col,x0,y0,x1,y1,p[6]);
+      if("a".equals(p[6])) singleAWords.append(" row=").append(row).append(" col=").append(col)
+          .append(" box=").append(x0).append(",").append(y0).append("-").append(x1).append(",").append(y1);
       Integer cellKey=Integer.valueOf(row*4+col);
       if(!goldCells.containsKey(cellKey)) goldCells.put(cellKey,new java.util.ArrayList<PdfWord>());
       goldCells.get(cellKey).add(pdfWord);
@@ -309,7 +312,7 @@ public final class TableReflowBuilderTest {
         String actual=read((BlockObj)dataBlock).replaceAll("\\s+","");
         check(expected.equals(actual),
             "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
-            +expected+" but got "+actual+"; all blocks="+actualBlocks);
+            +expected+" but got "+actual+"; all blocks="+actualBlocks+"; standalone-a="+singleAWords);
       }
     }
     check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
