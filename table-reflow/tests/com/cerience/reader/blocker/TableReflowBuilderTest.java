@@ -231,6 +231,7 @@ public final class TableReflowBuilderTest {
     }
     reader.close();
     java.util.Map<Integer,String> expectedCells=new java.util.TreeMap<Integer,String>();
+    java.util.Map<Integer,java.util.List<String>> expectedWords=new java.util.TreeMap<Integer,java.util.List<String>>();
     for(int key=0;key<24;key++) {
       java.util.List<PdfWord> cell=goldCells.get(Integer.valueOf(key));
       if(cell==null || cell.isEmpty()) continue; // rasterized "Đặc điểm" header has no text-layer glyphs
@@ -240,8 +241,10 @@ public final class TableReflowBuilderTest {
         }
       });
       StringBuilder value=new StringBuilder();
-      for(PdfWord w:cell) value.append(w.text);
+      java.util.List<String> wordsInCell=new java.util.ArrayList<String>();
+      for(PdfWord w:cell) { value.append(w.text); wordsInCell.add(w.text); }
       expectedCells.put(Integer.valueOf(key),value.toString());
+      expectedWords.put(Integer.valueOf(key),wordsInCell);
     }
 
     Blocker owner=new Blocker();
@@ -309,16 +312,29 @@ public final class TableReflowBuilderTest {
         Object dataBlock=output.elementAt(outputIndex++);
         check(nForTest(dataBlock,"type")==1,"data cell must be a Table-2 text block");
         check(nForTest(dataBlock,"backgroundColor")==-1,"data cell must retain the source background");
-        String actual=read((BlockObj)dataBlock).replaceAll("\\s+","");
-        check(expected.equals(actual),
+        java.util.List<String> actualWords=readWords((BlockObj)dataBlock);
+        java.util.List<String> expectedCellWords=expectedWords.get(Integer.valueOf(row*4+col));
+        check(expectedCellWords.equals(actualWords),
             "PDF page-13 cell row "+row+", column "+col+" contains misplaced/lost words. Expected "
-            +expected+" but got "+actual+"; all blocks="+actualBlocks+"; standalone-a="+singleAWords);
+            +expectedCellWords+" but got "+actualWords+"; all blocks="+actualBlocks+"; standalone-a="+singleAWords);
       }
     }
     check(outputIndex==output.size(),"unexpected extra or missing Table-2 cell blocks");
 
   }
 
+  private static java.util.List<String> readWords(BlockObj block) {
+    java.util.List<String> result=new java.util.ArrayList<String>();
+    for(int i=0;i<block.objs.size();i++) {
+      TextLineObj line=(TextLineObj)block.objs.elementAt(i);
+      for(WordObj word=line.firstWord;word!=null;word=word.nextWord) {
+        StringBuilder value=new StringBuilder();
+        for(CharObj c=word.firstChar;c!=null;c=c.nextChar) value.append(c.unicodeValue);
+        result.add(value.toString());
+      }
+    }
+    return result;
+  }
   private static int nForTest(Object o,String name) throws Exception {
     java.lang.reflect.Field field=o.getClass().getDeclaredField(name);
     field.setAccessible(true);
