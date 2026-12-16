@@ -14,6 +14,9 @@ public final class TableReflowBuilder {
   // and copy the resulting Reflow hit boxes back without changing PDF bounds.
   private static final Map<Object,Object> SOURCE_CHARS =
       Collections.synchronizedMap(new WeakHashMap<Object,Object>());
+  // Per-Table-2 TextObj clones with CID-keyed CFF glyph rendering.
+  private static final Map<Object,Object> TABLE2_TEXT_OBJS =
+      Collections.synchronizedMap(new WeakHashMap<Object,Object>());
   private static final Map<Object,Map<Integer,Integer>> TABLE_BOTTOMS =
       Collections.synchronizedMap(new WeakHashMap<Object,Map<Integer,Integer>>());
   private TableReflowBuilder() {}
@@ -155,48 +158,40 @@ public final class TableReflowBuilder {
         if(headerLines!=null) {
           // Merge soft-wrapped source baselines for the heading just as for cell data.
           int headerShiftY=stackTop-rows.get(0);
-          List<Object> headingWords=new ArrayList<Object>();
+          List<List<Object>> headingVisualLines=new ArrayList<List<Object>>();
           for(List<Object> sourceWords:headerLines.values()) {
-            // Strip a source colon at the end of EACH original visual line.
-            // A colon on baseline N is not the last word after all baselines
-            // are flattened, so the previous global trailing-only pass could
-            // leave it behind and then append a second, vector-drawn colon.
+            // Preserve each original visual baseline as a separate TextLineObj.
+            // Blocker.makeReflowBlocks() already flows words across successive
+            // TextLineObjs; flattening them corrupts its coordinate-based spaces.
             List<Object> lineWords=new ArrayList<Object>();
             for(Object sourceWord:sourceWords) lineWords.add(copyWord(sourceWord,cl));
             Collections.sort(lineWords,new Comparator<Object>() {
               public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
             });
             stripTrailingColons(lineWords);
-            headingWords.addAll(lineWords);
+            for(Object w:lineWords) shiftWord(w,shiftX,headerShiftY);
+            if(!lineWords.isEmpty()) headingVisualLines.add(lineWords);
           }
-          Collections.sort(headingWords,new Comparator<Object>() {
-            public int compare(Object a,Object b) {
-              int dy=n(a,"yBegin")-n(b,"yBegin");
-              return dy!=0?dy:n(a,"xBegin")-n(b,"xBegin");
-            }
-          });
-          for(Object w:headingWords) shiftWord(w,shiftX,headerShiftY);
-          // The source cell may contain several PDF visual baselines. Once
-          // flattened into one logical TextLineObj, translate each later
-          // baseline after the previous one while preserving its intra-line
-          // word gaps. Blocker.makeReflowBlocks() derives spaces from these
-          // word bounds, so stale PDF X coordinates must not cross baselines.
-          normalizeVisualLineCoordinates(headingWords);
-          if(!headingWords.isEmpty()) {
-            int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
-            for(Object w:headingWords) {
-              x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
-              x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd")); fs=n(w,"fontSize");
-            }
-            int base=n(headingWords.get(0),"baseline");
-            Object lastHeadingWord=headingWords.get(headingWords.size()-1);
+          if(!headingVisualLines.isEmpty()) {
+            List<Object> lastHeadingLine=headingVisualLines.get(headingVisualLines.size()-1);
+            Object lastHeadingWord=lastHeadingLine.get(lastHeadingLine.size()-1);
             appendColon(lastHeadingWord,cl,sourceBlocks);
-            x2=Math.max(x2,n(lastHeadingWord,"xEnd"));
             Object sourceLine=lines.get(0);
-            Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
-            markLineStart(headingWords.get(0));
-            for(Object w:headingWords) addWord.invoke(newLine,w);
-            addLine.invoke(headerCell,newLine);
+            boolean firstVisualLine=true;
+            for(List<Object> lineWords:headingVisualLines) {
+              int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
+              for(Object w:lineWords) {
+                x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
+                x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd")); fs=n(w,"fontSize");
+              }
+              int base=n(lineWords.get(0),"baseline");
+              Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,
+                  n(sourceLine,"direction"),n(sourceLine,"wMode"));
+              if(firstVisualLine) markLineStart(lineWords.get(0));
+              for(Object w:lineWords) addWord.invoke(newLine,w);
+              addLine.invoke(headerCell,newLine);
+              firstVisualLine=false;
+            }
           }
         }
 
@@ -207,34 +202,31 @@ public final class TableReflowBuilder {
         // bottom and then left-to-right. The Reflow engine will wrap them
         // again using the phone's available width.
         int dataShiftY=stackTop+headerHeight-sourceTop;
-        List<Object> dataWords=new ArrayList<Object>();
-        for (List<Object> sourceWords:ce.getValue().values()) {
-          for (Object sourceWord:sourceWords) dataWords.add(copyWord(sourceWord,cl));
-        }
-        Collections.sort(dataWords,new Comparator<Object>() {
-          public int compare(Object a,Object b) {
-            int dy=n(a,"yBegin")-n(b,"yBegin");
-            return dy!=0?dy:n(a,"xBegin")-n(b,"xBegin");
-          }
-        });
-        if(!dataWords.isEmpty()) {
-          int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0,base=0;
-          for(Object w:dataWords) {
-            shiftWord(w,shiftX,dataShiftY);
-          }
-          normalizeVisualLineCoordinates(dataWords);
-          for(Object w:dataWords) {
+        boolean firstDataVisualLine=true;
+        for(List<Object> sourceWords:ce.getValue().values()) {
+          List<Object> lineWords=new ArrayList<Object>();
+          for(Object sourceWord:sourceWords) lineWords.add(copyWord(sourceWord,cl));
+          Collections.sort(lineWords,new Comparator<Object>() {
+            public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
+          });
+          for(Object w:lineWords) shiftWord(w,shiftX,dataShiftY);
+          if(lineWords.isEmpty()) continue;
+          int x1=Integer.MAX_VALUE,y1=Integer.MAX_VALUE,x2=Integer.MIN_VALUE,y2=Integer.MIN_VALUE,fs=0;
+          for(Object w:lineWords) {
             x1=Math.min(x1,n(w,"xBegin")); y1=Math.min(y1,n(w,"yBegin"));
             x2=Math.max(x2,n(w,"xEnd")); y2=Math.max(y2,n(w,"yEnd"));
             fs=n(w,"fontSize");
           }
-          base=n(dataWords.get(0),"baseline");
+          int base=n(lineWords.get(0),"baseline");
           Object sourceLine=lines.get(0);
-          Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,n(sourceLine,"direction"),n(sourceLine,"wMode"));
-          // Only the beginning of the cell is a hard paragraph boundary.
-          markLineStart(dataWords.get(0));
-          for(Object w:dataWords) addWord.invoke(newLine,w);
+          Object newLine=lctor.newInstance(x1,y1,x2,y2,base,n(sourceLine,"layer"),fs,
+              n(sourceLine,"direction"),n(sourceLine,"wMode"));
+          // A visual source wrap is not a paragraph break. The shared Reflow
+          // engine consumes the next TextLineObj in the same flowing block.
+          if(firstDataVisualLine) markLineStart(lineWords.get(0));
+          for(Object w:lineWords) addWord.invoke(newLine,w);
           addLine.invoke(cell,newLine);
+          firstDataVisualLine=false;
         }
         if(headerCell!=null && !((Vector)f(headerCell,"objs").get(headerCell)).isEmpty()) {
           SOURCE_BOUNDS.put(headerCell,new int[]{n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
@@ -538,43 +530,6 @@ public final class TableReflowBuilder {
     return Math.max(1,n(sourceBlock,"yEnd")-n(sourceBlock,"yBegin"));
   }
 
-  /**
-   * Convert words from multiple source-PDF baselines into one coherent
-   * horizontal sequence before they enter RepliGo's shared reflow engine.
-   * Words on the same visual baseline keep their original relative X gaps;
-   * each following baseline is translated so its first word follows the
-   * preceding baseline's last word with a normal inter-word advance.
-   * Only synthetic clones are passed here, never the source PDF objects.
-   */
-  static void normalizeVisualLineCoordinates(List<Object> words) throws Exception {
-    if(words==null || words.size()<2) return;
-    Object previous=null;
-    int i=0;
-    while(i<words.size()) {
-      int baseline=n(words.get(i),"baseline");
-      int end=i+1;
-      while(end<words.size()
-          && Math.abs((long)n(words.get(end),"baseline")-baseline)<=4) end++;
-      if(previous!=null) {
-        Object first=words.get(i);
-        int fontSize=Math.max(n(previous,"fontSize"),n(first,"fontSize"));
-        int normalWordGap=Math.max(1,fontSize/3);
-        int dx=n(previous,"xEnd")+normalWordGap-n(first,"xBegin");
-        for(int j=i;j<end;j++) shiftWordX(words.get(j),dx);
-      }
-      previous=words.get(end-1);
-      i=end;
-    }
-  }
-
-  private static void shiftWordX(Object word,int dx) throws Exception {
-    shiftField(word,"xBegin",dx); shiftField(word,"xEnd",dx);
-    for(Object ch=f(word,"firstChar").get(word);ch!=null;ch=f(ch,"nextChar").get(ch)) {
-      shiftField(ch,"xBegin",dx); shiftField(ch,"xEnd",dx);
-      shiftField(ch,"reflowXBegin",dx); shiftField(ch,"reflowXEnd",dx);
-    }
-  }
-
   private static void shiftWord(Object word,int dx,int dy) throws Exception {
     shiftField(word,"xBegin",dx); shiftField(word,"xEnd",dx);
     shiftField(word,"yBegin",dy); shiftField(word,"yEnd",dy);
@@ -666,10 +621,115 @@ public final class TableReflowBuilder {
     for(String name:fields) {
       try { f(copy,name).setInt(copy,f(source,name).getInt(source)); } catch(Throwable ignored) {}
     }
-    try { f(copy,"textObj").set(copy,f(source,"textObj").get(source)); } catch(Throwable ignored) {}
+    try {
+      Object sourceTextObj=f(source,"textObj").get(source);
+      f(copy,"textObj").set(copy,table2TextObj(sourceTextObj,cl));
+    } catch(Throwable ignored) {}
     Object originalSource=SOURCE_CHARS.get(source);
     SOURCE_CHARS.put(copy,originalSource==null?source:originalSource);
     return copy;
+  }
+
+  /**
+   * The sample PDFs use embedded CIDFontType0C subsets whose ToUnicode CMaps
+   * can map a visible Vietnamese glyph to an unrelated Latin character.
+   * Reflow's system-font fallback draws unicodeValue and therefore reproduces
+   * that bad mapping. For Table 2 only, parse the embedded CFF charset and
+   * render the original CID glyph outlines instead. The source GfxFont and
+   * all non-table text remain untouched.
+   */
+  private static Object table2TextObj(Object sourceTextObj,ClassLoader cl) {
+    if(sourceTextObj==null) return null;
+    Object cached=TABLE2_TEXT_OBJS.get(sourceTextObj);
+    if(cached!=null) return cached;
+    Object result=sourceTextObj;
+    try {
+      Object originalFontObj=f(sourceTextObj,"fontObj").get(sourceTextObj);
+      Object originalGfxFont=f(originalFontObj,"gfxFont").get(originalFontObj);
+      int fontType=(Integer)originalGfxFont.getClass().getMethod("getType").invoke(originalGfxFont);
+      if(fontType!=9) {
+        TABLE2_TEXT_OBJS.put(sourceTextObj,result);
+        return result;
+      }
+
+      Class<?> gfxClass=originalGfxFont.getClass();
+      Constructor<?> gfxCtor=gfxClass.getDeclaredConstructor();
+      gfxCtor.setAccessible(true);
+      Object glyphGfxFont=gfxCtor.newInstance();
+      copyInstanceFields(originalGfxFont,glyphGfxFont);
+
+      Object fontStream=findField(originalGfxFont.getClass(),"embFontStr").get(originalGfxFont);
+      Class<?> pdfStreamClass=Class.forName("com.cerience.reader.pdf.PDFStream",true,cl);
+      Class<?> fofiBase=Class.forName("com.cerience.reader.fofi.FoFiBase",true,cl);
+      byte[] fontBytes=(byte[])fofiBase.getMethod("readEmbFontFile",pdfStreamClass).invoke(null,fontStream);
+      if(fontBytes==null || fontBytes.length==0) throw new IllegalStateException("Missing embedded CFF font bytes");
+
+      Class<?> cffClass=Class.forName("com.cerience.reader.fofi.FoFiType1C",true,cl);
+      Object cff=cffClass.getMethod("make",byte[].class,int.class).invoke(null,fontBytes,fontBytes.length);
+      if(cff==null) throw new IllegalStateException("Embedded CFF font could not be parsed");
+      int[] cidToGid=(int[])cffClass.getMethod("getCIDToGIDMap").invoke(cff);
+      if(cidToGid==null || cidToGid.length==0) throw new IllegalStateException("CFF font has no CID-to-GID map");
+
+      findField(glyphGfxFont.getClass(),"fontFile").set(glyphGfxFont,cff);
+      findField(glyphGfxFont.getClass(),"charToGlyphTable").set(glyphGfxFont,cidToGid);
+      findField(glyphGfxFont.getClass(),"glyphPaths").set(glyphGfxFont,findField(cffClass,"glyphPaths").get(cff));
+      findField(glyphGfxFont.getClass(),"glyphPathLoaded").set(glyphGfxFont,findField(cffClass,"glyphPathLoaded").get(cff));
+      findField(glyphGfxFont.getClass(),"glyphBoxHeight").setFloat(glyphGfxFont,
+          findField(cffClass,"glyphBoxHeight").getFloat(cff));
+      findField(glyphGfxFont.getClass(),"fontSrc").setInt(glyphGfxFont,1);
+
+      Class<?> fontObjClass=Class.forName("com.cerience.reader.render.FontObj",true,cl);
+      Class<?> gfxBase=Class.forName("com.cerience.reader.pdf.GfxFont",true,cl);
+      int style=findField(originalFontObj.getClass(),"style").getInt(originalFontObj);
+      int[] transform=(int[])findField(originalFontObj.getClass(),"baseTransform").get(originalFontObj);
+      Constructor<?> fontCtor=fontObjClass.getConstructor(int.class,int.class,boolean.class,boolean.class,
+          int.class,float.class,int.class,int.class,int.class,int.class,int.class,gfxBase,int.class);
+      Object glyphFontObj=fontCtor.newInstance(
+          findField(originalFontObj.getClass(),"fontSize").getInt(originalFontObj),
+          findField(originalFontObj.getClass(),"color").getInt(originalFontObj),
+          (style&16)!=0,(style&32)!=0,
+          findField(originalFontObj.getClass(),"strokeColor").getInt(originalFontObj),
+          findField(originalFontObj.getClass(),"strokeWidth").getFloat(originalFontObj),
+          transform[0],transform[1],transform[2],transform[3],
+          findField(originalFontObj.getClass(),"rotation").getInt(originalFontObj),
+          glyphGfxFont,findField(originalFontObj.getClass(),"hashCode").getInt(originalFontObj));
+
+      Class<?> xyRectClass=Class.forName("com.cerience.reader.render.XYRect",true,cl);
+      Class<?> textObjClass=Class.forName("com.cerience.reader.render.TextObj",true,cl);
+      Object bbox=findField(sourceTextObj.getClass(),"userBBox").get(sourceTextObj);
+      Object glyphTextObj=textObjClass.getConstructor(xyRectClass,fontObjClass).newInstance(bbox,glyphFontObj);
+      try {
+        findField(glyphTextObj.getClass(),"color").setInt(glyphTextObj,
+            findField(sourceTextObj.getClass(),"color").getInt(sourceTextObj));
+      } catch(Throwable ignored) {}
+      result=glyphTextObj;
+    } catch(Throwable ignored) {
+      // Unsupported/malformed font: retain the source text object rather than
+      // failing page loading. The glyph path is enabled only when fully built.
+    }
+    TABLE2_TEXT_OBJS.put(sourceTextObj,result);
+    return result;
+  }
+
+  private static void copyInstanceFields(Object source,Object target) throws Exception {
+    for(Class<?> type=source.getClass();type!=null && type!=Object.class;type=type.getSuperclass()) {
+      for(Field field:type.getDeclaredFields()) {
+        if(Modifier.isStatic(field.getModifiers())) continue;
+        field.setAccessible(true);
+        field.set(target,field.get(source));
+      }
+    }
+  }
+
+  private static Field findField(Class<?> type,String name) throws Exception {
+    for(Class<?> current=type;current!=null && current!=Object.class;current=current.getSuperclass()) {
+      try {
+        Field field=current.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+      } catch(NoSuchFieldException ignored) {}
+    }
+    throw new NoSuchFieldException(name);
   }
 
   private static boolean wallInRow(List<Wall> walls,int x,int top,int bottom) {
