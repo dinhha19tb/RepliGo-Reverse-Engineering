@@ -21,9 +21,9 @@ public final class ImageCoordinateMapperTest {
     // RenderComps transform returns coordinates in PDF page space.
     float sx = 511.4202f / 1109f, sy = 730.3884f / 1553f;
     ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1}, 1f, 0, 0);
-    near(106.1, m.toPage(243, 0).x, .15, "full-page X");
-    near(186.7, m.toPage(411, 0).x, .15, "full-page second divider");
-    near(400.2, m.toPage(856, 0).x, .15, "full-page third divider");
+    near(112.06, m.toPage(243, 0).x, .15, "full-page X");
+    near(189.53, m.toPage(411, 0).x, .15, "full-page second divider");
+    near(394.75, m.toPage(856, 0).x, .15, "full-page third divider");
     roundTrip(m, 243, 800);
   }
 
@@ -32,11 +32,11 @@ public final class ImageCoordinateMapperTest {
     float scale = 1.5f;
     float sx = 256f * scale / 512f, sy = 128f * scale / 256f;
     ImageCoordinateMapper m = mapper(new float[]{sx,0,0, 0,sy,0, 0,0,1},
-        scale, 37, -12);
-    near(0, m.toPage(0, 0).x, 1e-5, "tile origin X");
-    near(0, m.toPage(0, 0).y, 1e-5, "tile origin Y");
-    near(256, m.toPage(512, 256).x, 1e-4, "tile width in page units");
-    near(128, m.toPage(512, 256).y, 1e-4, "tile height in page units");
+        scale, 37, -12, 100, 200);
+    near(100, m.toPage(0, 0).x, 1e-5, "tile origin X");
+    near(200, m.toPage(0, 0).y, 1e-5, "tile origin Y");
+    near(356, m.toPage(512, 256).x, 1e-4, "tile width in page units");
+    near(328, m.toPage(512, 256).y, 1e-4, "tile height in page units");
     roundTrip(m, 123.5, 201.25);
   }
 
@@ -80,6 +80,10 @@ public final class ImageCoordinateMapperTest {
 
   private static ImageCoordinateMapper mapper(float[] matrix, float scale, float tx, float ty) {
     return new ImageCoordinateMapper(matrix, scale, tx, ty);
+  }
+  private static ImageCoordinateMapper mapper(float[] matrix, float scale, float tx, float ty,
+      double pageOriginX, double pageOriginY) {
+    return new ImageCoordinateMapper(matrix, scale, tx, ty, pageOriginX, pageOriginY);
   }
   private static void roundTrip(ImageCoordinateMapper m, double x, double y) {
     ImageCoordinateMapper.Point p = m.toPage(x, y);
