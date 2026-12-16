@@ -802,7 +802,7 @@ public final class TableReflowBuilder {
     }
     if(baselineColumns.size()<2) return rowBounds;
     List<Integer> baselines=new ArrayList<Integer>(baselineColumns.keySet());
-    int minimumGap=Math.max(12,(font*11)/10);
+    int minimumGap=Math.max(17,(font*13)/10);
     // A heading may wrap onto two visual baselines (for example
     // "Trạng thái" / "HBeAg"). Do not require each individual baseline to
     // occupy several columns: union the occupied columns across the compact
