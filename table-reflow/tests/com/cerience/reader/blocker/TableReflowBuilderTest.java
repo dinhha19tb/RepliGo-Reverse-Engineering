@@ -286,8 +286,8 @@ public final class TableReflowBuilderTest {
     Vector originalObjects=(Vector)table.objs.clone();
 
     Vector output=TableReflowBuilder.prepare(owner);
-    check(output.size()==36,
-        "PDF page 13 must produce 15 repeated text headings plus 20 data cells and the unchanged source table; got "
+    check(output.size()==24,
+        "PDF page 13 must produce 3 column headings plus 20 data cells and the unchanged source table; got "
         +(output.size()-1)+" Table-2 blocks");
     check(output.elementAt(0)==table,"Table 1 must remain the original source table");
     check(owner.blocks.size()==1 && table.objs.size()==originalObjectCount,
@@ -299,17 +299,19 @@ public final class TableReflowBuilderTest {
     int outputIndex=1;
     int emittedDataWordCount=0;
     int checkedDataCellCount=0;
-    for(int row=1;row<6;row++) {
-      for(int col=0;col<4;col++) {
-        String heading=expectedCells.get(Integer.valueOf(col)); // row 0 heading for this column
-        if(heading!=null) {
-          Object headingBlock=output.elementAt(outputIndex++);
-          check(nForTest(headingBlock,"type")==1,"heading block must be a Table-2 text block");
-          check(nForTest(headingBlock,"backgroundColor")==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
-              "column "+col+" heading must retain its independent highlight background");
-          String actual=read((BlockObj)headingBlock).replaceAll("\\s+","");
-          check((heading+":").equals(actual),"wrong repeated heading in column "+col+": expected "+heading+": got "+actual);
-        }
+    // Assert the visible reading order as complete column groups:
+    // heading 1 -> all content in column 1 -> heading 2 -> column 2 content.
+    for(int col=0;col<4;col++) {
+      String heading=expectedCells.get(Integer.valueOf(col));
+      if(heading!=null) {
+        Object headingBlock=output.elementAt(outputIndex++);
+        check(nForTest(headingBlock,"type")==1,"heading block must be a Table-2 text block");
+        check(nForTest(headingBlock,"backgroundColor")==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
+            "column "+col+" heading must retain its independent highlight background");
+        String actual=read((BlockObj)headingBlock).replaceAll("\\s+","");
+        check((heading+":").equals(actual),"wrong column heading "+col+": expected "+heading+": got "+actual);
+      }
+      for(int row=1;row<6;row++) {
         String expected=expectedCells.get(Integer.valueOf(row*4+col));
         if(expected==null) continue;
         Object dataBlock=output.elementAt(outputIndex++);
