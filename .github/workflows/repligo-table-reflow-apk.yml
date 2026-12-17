@@ -5,6 +5,7 @@ on:
     branches:
       - table-zoom-reflow
       - table-zoom-reflow-2
+      - table-reflow2-cell-order-fix
   workflow_dispatch:
 
 permissions:
