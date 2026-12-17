@@ -82,6 +82,20 @@ public final class TableReflowViewer {
       if (hit == null) return fallback(view, event);
       tableHit = true;
 
+      // Table 1 is the untouched source graphic emitted before the synthetic
+      // Table 2 cells. When the actual hit is that original block, use the
+      // native table-zoom crop path against that exact block only. Do not call
+      // BlockZoomDialog.show() here: its reverse scan can select an overlapping
+      // synthetic cell/frame instead of the original table.
+      Object hitBlock = blocks.elementAt(hit[1]);
+      Object originalTableBlock = findOriginalTableBlock(blocks, hit[0]);
+      if (hitBlock == originalTableBlock) {
+        if (showOriginalBlockZoom(view, rc, originalTableBlock, page, bitmap, cl))
+          return true;
+        logFailure("Original Table 1 zoom bitmap unavailable (page=" + page + ")", null);
+        return false;
+      }
+
       // The marker PathColl itself stores the original PDF-space rectangle.
       // Do not search preceding type-3 Reflow blocks: those are transformed
       // graphics and may be a synthetic one-cell frame, not the source table.
@@ -343,6 +357,44 @@ public final class TableReflowViewer {
       }
     }
     return null;
+  }
+
+  /**
+   * Apply the table-zoom branch's block-to-screen crop to the original Table 1
+   * block only. This is intentionally separate from the synthetic Table 2
+   * path below, whose full-table source crop and cell hit-testing stay intact.
+   */
+  private static boolean showOriginalBlockZoom(Object view,Object rc,Object original,
+      int page,Class<?> bitmap,ClassLoader cl) throws Exception {
+    if (original == null || rc == null) return false;
+    Object canvasBitmap = field(rc, "bm");
+    if (canvasBitmap == null) return false;
+
+    Class<?> rectClass = Class.forName("com.cerience.reader.render.XYRect", true, cl);
+    int leftPdf = number(field(original, "xBegin"));
+    int topPdf = number(field(original, "yBegin"));
+    int rightPdf = number(field(original, "xEnd"));
+    int bottomPdf = number(field(original, "yEnd"));
+    if (rightPdf <= leftPdf || bottomPdf <= topPdf) return false;
+    Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
+        .newInstance(leftPdf, topPdf, rightPdf-leftPdf, bottomPdf-topPdf);
+    Object screenRect = call(view, "getScreenRect",
+        new Class<?>[]{int.class,rectClass}, page, blockRect);
+    if (screenRect == null) return false;
+
+    int bw = ((Number)call(canvasBitmap,"getWidth",new Class<?>[0])).intValue();
+    int bh = ((Number)call(canvasBitmap,"getHeight",new Class<?>[0])).intValue();
+    int left = Math.max(0, Math.min(bw, number(field(screenRect,"left"))));
+    int top = Math.max(0, Math.min(bh, number(field(screenRect,"top"))));
+    int right = Math.max(0, Math.min(bw, number(field(screenRect,"right"))));
+    int bottom = Math.max(0, Math.min(bh, number(field(screenRect,"bottom"))));
+    if (right <= left || bottom <= top) return false;
+
+    Object crop = bitmap.getMethod("createBitmap",bitmap,int.class,int.class,int.class,int.class)
+        .invoke(null,canvasBitmap,left,top,right-left,bottom-top);
+    if (crop == null) return false;
+    showViewer(view,crop,cl);
+    return true;
   }
 
   private static boolean showOriginalTableFromReflow(Object view,Object rc,Vector blocks,
