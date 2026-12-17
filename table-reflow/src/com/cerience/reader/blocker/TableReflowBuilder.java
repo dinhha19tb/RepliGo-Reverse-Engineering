@@ -135,16 +135,15 @@ public final class TableReflowBuilder {
 
     Vector out=new Vector();
     TreeMap<Integer,TreeMap<Integer,List<Object>>> headerRow=cells.get(0);
-    // Treat the first source row as a header only when every column has
-    // content. Otherwise retain the legacy cell-by-cell layout rather than
-    // guessing which row contains headings.
+    // Treat the first source row as column headings only when enough columns
+    // contain compact labels. Otherwise retain the legacy cell-by-cell layout.
     // A heading can be raster-only in one or more columns. Require at least
-    // two thirds of the columns to contain compact heading text; the missing
-    // label remains an empty visual cell and must not disable all headings.
-    boolean repeatHeaders=headerRow!=null
+    // two thirds of the columns to contain compact heading text; missing
+    // labels remain empty visual cells and do not disable the other headings.
+    boolean hasColumnHeaders=headerRow!=null
         && headerRow.size()>=Math.max(2,(colCount*2+2)/3)
         && isCompactHeaderRow(headerRow);
-    int firstDataRow=repeatHeaders?1:0;
+    int firstDataRow=hasColumnHeaders?1:0;
     int totalCells=0;
     for(Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
       if(re.getKey().intValue()<firstDataRow) continue;
@@ -171,7 +170,7 @@ public final class TableReflowBuilder {
         int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
         int dataHeight=Math.max(1,sourceBottom-sourceTop);
         TreeMap<Integer,List<Object>> headerLines=
-            repeatHeaders && emittedHeaderColumns.add(Integer.valueOf(c))?headerRow.get(c):null;
+            hasColumnHeaders && emittedHeaderColumns.add(Integer.valueOf(c))?headerRow.get(c):null;
         int headerHeight=headerLines==null?0:Math.max(1,rows.get(1)-rows.get(0));
         int cellHeight=dataHeight+headerHeight;
         int shiftX=tableLeft+12-cols.get(c);
@@ -183,9 +182,9 @@ public final class TableReflowBuilder {
         Object cell=bctor.newInstance(tableLeft,stackTop+headerHeight,tableRight,stackTop+cellHeight,
             n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
 
-        // A: repeat the corresponding column heading immediately before
-        // this cell's data. Clone it for each occurrence so each row has
-        // independent coordinates and source-character selection mappings.
+        // Emit the corresponding column heading once, immediately before
+        // that column's first data cell. Subsequent body rows stay grouped
+        // under the same heading while retaining independent source glyphs.
         if(headerLines!=null) {
           // Merge soft-wrapped source baselines for the heading just as for cell data.
           int headerShiftY=stackTop-rows.get(0);
