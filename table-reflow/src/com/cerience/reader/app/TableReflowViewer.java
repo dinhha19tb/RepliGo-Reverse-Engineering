@@ -14,11 +14,8 @@ import java.util.WeakHashMap;
  */
 public final class TableReflowViewer {
   // A long-press may be delivered through more than one platform path.
-  // Keep the MotionEvent identity briefly (weakly) so one gesture can only
-  // create one dialog.
-  // MotionEvent instances are pooled and may be recycled/reused by Android.
-  // Key by the RenderView and the gesture's downTime instead of the event object,
-  // so a later long-press cannot be mistaken for an earlier recycled event.
+  // Deduplicate callbacks by the RenderView and gesture downTime. MotionEvent
+  // objects are pooled by Android, so their object identity is not a safe key.
   private static final java.util.Map<Object, Long> SHOWN_GESTURES =
       Collections.synchronizedMap(new WeakHashMap<Object, Long>());
   private TableReflowViewer() {}
