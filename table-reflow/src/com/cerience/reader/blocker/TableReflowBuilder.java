@@ -74,18 +74,8 @@ public final class TableReflowBuilder {
         if (z(o,"bHorLine")) hy.add((y1+y2)/2);
       }
     }
-    // The table detector can identify only the outside vertical strokes when
-    // inner dividers are rasterized into a scanned-page image. Always include
-    // the source table bounds, then infer missing columns from repeated text
-    // line starts and their right edges.
-    List<Integer> cols=withOuterBounds(cluster(vx,5),n(table,"xBegin"),n(table,"xEnd"));
-    List<Integer> rows=withOuterBounds(cluster(hy,5),n(table,"yBegin"),n(table,"yEnd"));
-    if(cols.size()<3) cols=inferColumnBounds(lines,cols.get(0),cols.get(cols.size()-1));
+    List<Integer> cols=cluster(vx,5), rows=cluster(hy,5);
     if (lines.isEmpty() || cols.size()<3 || rows.size()<2) return null;
-    // Scanned tables frequently rasterize the separator directly below the
-    // column headings. Recover that one missing edge from the vertical gap
-    // between the compact heading baselines and the first data baseline.
-    rows=inferHeaderSeparator(lines,rows,cols);
 
     int rowCount=rows.size()-1, colCount=cols.size()-1, wordsPlaced=0, charsPlaced=0;
     TreeMap<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> cells =
@@ -100,13 +90,7 @@ public final class TableReflowBuilder {
         for (int c=1;c<cols.size()-1;c++) {
           int divider=cols.get(c);
           if (x1<divider && x2>divider && !wallInRow(walls,divider,rows.get(row),rows.get(row+1))) {
-            // A narrow standalone dash/bullet can straddle a raster-only
-            // divider because its glyph box is wider than the visible mark.
-            // Keep such punctuation on the side selected by its center;
-            // longer words crossing a divider still belong to their start cell.
-            int wordWidth=x2-x1, fontSize=Math.max(1,n(w,"fontSize"));
-            if(wordWidth>fontSize) col=interval(cols,x1);
-            break;
+            col=interval(cols,x1); break;
           }
         }
         if (col<0 || col>=colCount) continue;
@@ -135,15 +119,11 @@ public final class TableReflowBuilder {
 
     Vector out=new Vector();
     TreeMap<Integer,TreeMap<Integer,List<Object>>> headerRow=cells.get(0);
-    // Treat the first source row as column headings only when enough columns
-    // contain compact labels. Otherwise retain the legacy cell-by-cell layout.
-    // A heading can be raster-only in one or more columns. Require at least
-    // two thirds of the columns to contain compact heading text; missing
-    // labels remain empty visual cells and do not disable the other headings.
-    boolean hasColumnHeaders=headerRow!=null
-        && headerRow.size()>=Math.max(2,(colCount*2+2)/3)
-        && isCompactHeaderRow(headerRow);
-    int firstDataRow=hasColumnHeaders?1:0;
+    // Treat the first source row as a header only when every column has
+    // content. Otherwise retain the legacy cell-by-cell layout rather than
+    // guessing which row contains headings.
+    boolean repeatHeaders=headerRow!=null && headerRow.size()==colCount;
+    int firstDataRow=repeatHeaders?1:0;
     int totalCells=0;
     for(Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
       if(re.getKey().intValue()<firstDataRow) continue;
@@ -151,26 +131,16 @@ public final class TableReflowBuilder {
     }
     int emittedCells=0;
     int stackTop=rows.get(0);
-    // Keep each column as one semantic group: its heading is emitted once,
-    // immediately followed by all content cells belonging to that column.
-    // Row-major emission separates the headings from their associated content
-    // when a source table contains more than one body row.
-    Set<Integer> emittedHeaderColumns=new HashSet<Integer>();
-    for (int c=0;c<colCount;c++) {
-      for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
-        int r=re.getKey();
-        if(r<firstDataRow) continue;
-        TreeMap<Integer,List<Object>> cellLines=re.getValue().get(Integer.valueOf(c));
-        if(cellLines==null) continue;
-        Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce=
-            new AbstractMap.SimpleImmutableEntry<Integer,TreeMap<Integer,List<Object>>>(
-                Integer.valueOf(c),cellLines);
+    for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
+      int r=re.getKey();
+      if(r<firstDataRow) continue;
+      for (Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce:re.getValue().entrySet()) {
+        int c=ce.getKey();
         int sourceTop=rows.get(r);
         int sourceBottom=rows.get(r+1);
         int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
         int dataHeight=Math.max(1,sourceBottom-sourceTop);
-        TreeMap<Integer,List<Object>> headerLines=
-            hasColumnHeaders && emittedHeaderColumns.add(Integer.valueOf(c))?headerRow.get(c):null;
+        TreeMap<Integer,List<Object>> headerLines=repeatHeaders?headerRow.get(c):null;
         int headerHeight=headerLines==null?0:Math.max(1,rows.get(1)-rows.get(0));
         int cellHeight=dataHeight+headerHeight;
         int shiftX=tableLeft+12-cols.get(c);
@@ -182,9 +152,9 @@ public final class TableReflowBuilder {
         Object cell=bctor.newInstance(tableLeft,stackTop+headerHeight,tableRight,stackTop+cellHeight,
             n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
 
-        // Emit the corresponding column heading once, immediately before
-        // that column's first data cell. Subsequent body rows stay grouped
-        // under the same heading while retaining independent source glyphs.
+        // A: repeat the corresponding column heading immediately before
+        // this cell's data. Clone it for each occurrence so each row has
+        // independent coordinates and source-character selection mappings.
         if(headerLines!=null) {
           // Merge soft-wrapped source baselines for the heading just as for cell data.
           int headerShiftY=stackTop-rows.get(0);
@@ -760,306 +730,6 @@ public final class TableReflowBuilder {
       } catch(NoSuchFieldException ignored) {}
     }
     throw new NoSuchFieldException(name);
-  }
-
-  /**
-   * A first table band is a repeatable heading only when it is vertically
-   * compact. Some scanned tables have no vector rule below their column
-   * labels, so the first detected band also contains the first data row.
-   * Repeating that tall band as a heading would silently discard the first
-   * data row and duplicate its contents before every later cell.
-   */
-  static boolean isCompactHeaderRow(
-      TreeMap<Integer,TreeMap<Integer,List<Object>>> headerRow) {
-    if(headerRow==null || headerRow.isEmpty()) return false;
-    int min=Integer.MAX_VALUE, max=Integer.MIN_VALUE, maxLinesInCell=0, font=12;
-    for(TreeMap<Integer,List<Object>> cell:headerRow.values()) {
-      if(cell==null || cell.isEmpty()) return false;
-      maxLinesInCell=Math.max(maxLinesInCell,cell.size());
-      for(Integer baseline:cell.keySet()) {
-        min=Math.min(min,baseline.intValue());
-        max=Math.max(max,baseline.intValue());
-        List<Object> words=cell.get(baseline);
-        if(words!=null && !words.isEmpty()) font=Math.max(font,n(words.get(0),"fontSize"));
-      }
-    }
-    return maxLinesInCell<=2 && max-min<=Math.max(24,(font*2));
-  }
-
-  /**
-   * Recover a raster-only separator below a compact table heading. Only the
-   * first vector-bounded band is considered: later large gaps are often
-   * paragraph spacing inside long cells and must not create false rows.
-   */
-  static List<Integer> inferHeaderSeparator(List<Object> lines,List<Integer> rowBounds,
-                                             List<Integer> colBounds) {
-    if(lines==null || rowBounds==null || rowBounds.size()<2
-        || colBounds==null || colBounds.size()<3) return rowBounds;
-    final int top=rowBounds.get(0).intValue();
-    final int firstRule=rowBounds.get(1).intValue();
-    TreeMap<Integer,Set<Integer>> baselineColumns=new TreeMap<Integer,Set<Integer>>();
-    int font=12;
-    for(Object line:lines) {
-      try {
-        int baseline=n(line,"baseline");
-        if(baseline<=top || baseline>=firstRule) continue;
-        Set<Integer> occupied=baselineColumns.get(Integer.valueOf(baseline));
-        if(occupied==null) {
-          occupied=new HashSet<Integer>();
-          baselineColumns.put(Integer.valueOf(baseline),occupied);
-        }
-        for(Object word=f(line,"firstWord").get(line);word!=null;word=f(word,"nextWord").get(word)) {
-          int col=interval(colBounds,(n(word,"xBegin")+n(word,"xEnd"))/2);
-          if(col>=0 && col<colBounds.size()-1) occupied.add(Integer.valueOf(col));
-          font=Math.max(1,n(word,"fontSize"));
-        }
-      } catch(Throwable ignored) {}
-    }
-    if(baselineColumns.size()<2) return rowBounds;
-    List<Integer> baselines=new ArrayList<Integer>(baselineColumns.keySet());
-    int minimumGap=Math.max(17,(font*13)/10);
-    // A heading may wrap onto two visual baselines (for example
-    // "Trạng thái" / "HBeAg"). Do not require each individual baseline to
-    // occupy several columns: union the occupied columns across the compact
-    // heading band, then compare its LAST baseline with the first data line.
-    // This avoids mistaking the second line of a wrapped heading for data.
-    for(int headerEnd=0;headerEnd<baselines.size() && headerEnd<3;headerEnd++) {
-      int firstHeader=baselines.get(0).intValue();
-      int lastHeader=baselines.get(headerEnd).intValue();
-      if(lastHeader-firstHeader>Math.max(30,font*3)) break;
-      Set<Integer> headingColumns=new HashSet<Integer>();
-      for(int h=0;h<=headerEnd;h++)
-        headingColumns.addAll(baselineColumns.get(baselines.get(h)));
-      if(headingColumns.size()<2 || headerEnd+1>=baselines.size()) continue;
-      int firstData=baselines.get(headerEnd+1).intValue();
-      if(firstData-lastHeader<minimumGap) continue;
-      Set<Integer> dataColumns=new HashSet<Integer>();
-      // The first data row is often staggered vertically across columns, so
-      // its first words do not necessarily share one baseline. Inspect a
-      // short window after the heading rather than requiring simultaneous
-      // occupancy on one line.
-      for(int d=headerEnd+1;d<baselines.size() && d<=headerEnd+3;d++) {
-        if(baselines.get(d).intValue()-firstData>Math.max(24,font*2)) break;
-        dataColumns.addAll(baselineColumns.get(baselines.get(d)));
-      }
-      if(dataColumns.size()<2) continue;
-      int separator=lastHeader+Math.max(2,font/6);
-      if(separator<=top+font || separator>=firstRule-font) continue;
-      List<Integer> result=new ArrayList<Integer>(rowBounds);
-      result.add(1,Integer.valueOf(separator));
-      return result;
-    }
-    return rowBounds;
-  }
-
-  private static List<Integer> withOuterBounds(List<Integer> bounds,int left,int right) {
-    List<Integer> values=new ArrayList<Integer>();
-    if(bounds!=null) values.addAll(bounds);
-    values.add(Integer.valueOf(left));
-    values.add(Integer.valueOf(right));
-    List<Integer> sorted=cluster(values,5);
-    if(sorted.isEmpty()) return sorted;
-    if(sorted.get(0).intValue()!=left) sorted.add(0,Integer.valueOf(left));
-    if(sorted.get(sorted.size()-1).intValue()!=right) sorted.add(Integer.valueOf(right));
-    return sorted;
-  }
-
-  /**
-   * Infer raster-only column dividers from the repeated left edge of each
-   * visual text line. Lines belonging to one column overlap horizontally;
-   * adjacent columns leave a stable gutter. This is deliberately based on
-   * whole-line extents, not individual word spaces, so spaces inside a
-   * sentence are not mistaken for table columns.
-   */
-  static List<Integer> inferColumnBounds(List<Object> lines,int tableLeft,int tableRight) {
-    // A TextLineObj is not necessarily a table-cell line: PDF extraction can
-    // put words from several adjacent cells on the same baseline. Therefore
-    // inspect the gaps BETWEEN WORDS, not the full extent of the TextLineObj.
-    List<GapBand> gaps=new ArrayList<GapBand>();
-    List<LineBand> lineBands=new ArrayList<LineBand>();
-    List<Integer> fontSizes=new ArrayList<Integer>();
-    if(lines==null) return withOuterBounds(new ArrayList<Integer>(),tableLeft,tableRight);
-
-    for(Object line:lines) {
-      try {
-        List<Object> words=new ArrayList<Object>();
-        for(Object w=f(line,"firstWord").get(line);w!=null;w=f(w,"nextWord").get(w))
-          words.add(w);
-        if(words.isEmpty()) continue;
-        Collections.sort(words,new Comparator<Object>() {
-          public int compare(Object a,Object b) { return n(a,"xBegin")-n(b,"xBegin"); }
-        });
-        int baseline=n(line,"baseline");
-        int lineLeft=n(words.get(0),"xBegin"), lineRight=n(words.get(words.size()-1),"xEnd");
-        if(lineRight>tableLeft && lineLeft<tableRight) {
-          LineBand lineBand=new LineBand(Math.max(tableLeft,lineLeft),Math.min(tableRight,lineRight));
-          lineBand.count=1;
-          lineBands.add(lineBand);
-        }
-        int fs=Math.max(1,n(words.get(0),"fontSize"));
-        fontSizes.add(Integer.valueOf(fs));
-        int minGap=Math.max(12,(fs*11)/10);
-        for(int i=1;i<words.size();i++) {
-          int left=n(words.get(i-1),"xEnd"), right=n(words.get(i),"xBegin");
-          int gap=right-left;
-          if(gap>=minGap && right>tableLeft && left<tableRight) {
-            int center=left+(gap/2);
-            if(center>tableLeft+minGap && center<tableRight-minGap)
-              gaps.add(new GapBand(center,right,baseline,gap));
-          }
-        }
-      } catch(Throwable ignored) {}
-    }
-
-    int[] sizes=new int[fontSizes.size()];
-    for(int i=0;i<sizes.length;i++) sizes[i]=fontSizes.get(i).intValue();
-    Arrays.sort(sizes);
-    int medianFont=sizes.length==0?12:sizes[sizes.length/2];
-    int tolerance=Math.max(5,medianFont/2);
-    int minGap=Math.max(12,(medianFont*11)/10);
-
-    // Cluster repeated large whitespace gaps by X. A table gutter must
-    // recur at nearly the same absolute X coordinate on several independent
-    // baselines. Use a fixed cluster anchor (not the previous sample): the
-    // previous implementation allowed chaining, so a long sequence of
-    // ordinary word spaces could merge into one broad, false "column band".
-    Collections.sort(gaps,new Comparator<GapBand>() {
-      public int compare(GapBand a,GapBand b) { return a.rightStart-b.rightStart; }
-    });
-    List<GapCandidate> candidates=new ArrayList<GapCandidate>();
-    int i=0;
-    while(i<gaps.size()) {
-      int anchor=gaps.get(i).rightStart, sumMidpoints=0, count=0, maxGap=0;
-      Set<Integer> baselines=new HashSet<Integer>();
-      int j=i;
-      while(j<gaps.size() && gaps.get(j).rightStart-anchor<=tolerance) {
-        GapBand g=gaps.get(j);
-        // Cluster by the repeated start of the right-hand text run, but place
-        // the divider at the center of the whitespace interval. The text-run
-        // start is a useful grouping anchor, not the physical column boundary:
-        // using it directly shifts dividers into the neighboring cell. Averaging
-        // midpoints only within this stable anchor band avoids mixing unrelated
-        // intra-cell gaps that happen to have similar centers.
-        sumMidpoints+=g.x; count++; maxGap=Math.max(maxGap,g.gap);
-        baselines.add(Integer.valueOf(g.baseline));
-        j++;
-      }
-      if(baselines.size()>=2) {
-        int x=sumMidpoints/Math.max(1,count);
-        if(x>tableLeft+minGap && x<tableRight-minGap) {
-          candidates.add(new GapCandidate(x,baselines.size(),maxGap));
-          int minLeft=Integer.MAX_VALUE, maxLeft=Integer.MIN_VALUE;
-          int minRight=Integer.MAX_VALUE, maxRight=Integer.MIN_VALUE;
-          int sumLeft=0, sumRight=0, sumGap=0;
-          StringBuilder samples=new StringBuilder();
-          for(int k=i;k<j;k++) {
-            GapBand g=gaps.get(k);
-            int left=g.rightStart-g.gap, right=g.rightStart;
-            minLeft=Math.min(minLeft,left); maxLeft=Math.max(maxLeft,left);
-            minRight=Math.min(minRight,right); maxRight=Math.max(maxRight,right);
-            sumLeft+=left; sumRight+=right; sumGap+=g.gap;
-            if(samples.length()<900) samples.append(g.baseline).append(':')
-              .append(left).append('-').append(right).append("(m").append(g.x).append("),");
-          }
-          System.err.println("TABLE_GAP_DETAIL mid="+x+" n="+count+" support="+baselines.size()
-            +" leftMean="+(sumLeft/count)+" leftRange="+minLeft+".."+maxLeft
-            +" rightMean="+(sumRight/count)+" rightRange="+minRight+".."+maxRight
-            +" gapMean="+(sumGap/count)+" samples="+samples);
-        }
-      }
-      i=j;
-    }
-
-    // Do not turn every repeated inter-word space into a column. Rank gutter
-    // candidates by independent-line support first, then by actual whitespace
-    // width. This is especially important for scanned four-column tables:
-    // several ordinary word spaces can recur, but the true column gutters
-    // recur across many more baselines and are substantially wider.
-    System.err.println("TABLE_GAP_DIAGNOSTIC lines="+lineBands.size()+" minSupport="+(lineBands.size()<=4?2:Math.max(3,(int)Math.ceil(lineBands.size()*0.08))));
-    for(GapCandidate c:candidates) System.err.println("TABLE_GAP_CANDIDATE x="+c.x+" support="+c.baselines+" maxGap="+c.maxGap);
-    Collections.sort(candidates,new Comparator<GapCandidate>() {
-      public int compare(GapCandidate a,GapCandidate b) {
-        if(a.baselines!=b.baselines) return b.baselines-a.baselines;
-        if(a.maxGap!=b.maxGap) return b.maxGap-a.maxGap;
-        return a.x-b.x;
-      }
-    });
-    int minimumSupport=lineBands.size()<=4?2:Math.max(3,(int)Math.ceil(lineBands.size()*0.08));
-    List<Integer> selected=new ArrayList<Integer>();
-    for(GapCandidate candidate:candidates) {
-      if(candidate.baselines<minimumSupport) continue;
-      boolean duplicate=false;
-      for(Integer x:selected)
-        if(Math.abs(x.intValue()-candidate.x)<=Math.max(tolerance,minGap)) {
-          duplicate=true; break;
-        }
-      if(!duplicate) selected.add(Integer.valueOf(candidate.x));
-    }
-    // A table's gutter count cannot exceed the number of independent,
-    // repeated column starts visible in the source. Keep the strongest
-    // candidates; lower-ranked repeated spaces are not structural dividers.
-    if(selected.size()>3) selected=new ArrayList<Integer>(selected.subList(0,3));
-    Collections.sort(selected);
-    List<Integer> inferred=selected;
-
-    // Fallback for PDFs that store each cell as a separate TextLineObj, so
-    // there are no within-line word gaps to inspect. Repeated line starts and
-    // ends can still reveal stable gutters between adjacent text columns.
-    if(inferred.isEmpty()) {
-      Collections.sort(lineBands,new Comparator<LineBand>() {
-        public int compare(LineBand a,LineBand b) { return a.left-b.left; }
-      });
-      List<LineBand> merged=new ArrayList<LineBand>();
-      for(LineBand next:lineBands) {
-        if(merged.isEmpty()) { merged.add(next); continue; }
-        LineBand current=merged.get(merged.size()-1);
-        if(next.left<=current.right+minGap) {
-          current.right=Math.max(current.right,next.right);
-          current.count++;
-        } else merged.add(next);
-      }
-      for(int k=0;k<merged.size()-1;k++) {
-        LineBand a=merged.get(k), b=merged.get(k+1);
-        int gap=b.left-a.right;
-        if(gap>=minGap && a.count>=2 && b.count>=2)
-          inferred.add(Integer.valueOf(a.right+gap/2));
-      }
-    }
-
-    Collections.sort(inferred);
-    List<Integer> bounds=new ArrayList<Integer>();
-    bounds.add(Integer.valueOf(tableLeft));
-    for(Integer x:inferred) {
-      if(x.intValue()<=bounds.get(bounds.size()-1).intValue()+tolerance
-          || x.intValue()>=tableRight-tolerance) continue;
-      if(bounds.size()>1 && x.intValue()-bounds.get(bounds.size()-1).intValue()<minGap) continue;
-      bounds.add(x);
-    }
-    bounds.add(Integer.valueOf(tableRight));
-    return bounds;
-  }
-
-  private static final class GapCandidate {
-    final int x,baselines,maxGap;
-    GapCandidate(int x,int baselines,int maxGap) {
-      this.x=x; this.baselines=baselines; this.maxGap=maxGap;
-    }
-  }
-
-  private static final class GapBand {
-    final int x,rightStart,baseline,gap;
-    GapBand(int x,int rightStart,int baseline,int gap) { this.x=x; this.rightStart=rightStart; this.baseline=baseline; this.gap=gap; }
-  }
-
-  private static List<Integer> startsToBounds(List<LineBand> starts,int left,int right) {
-    List<Integer> bounds=new ArrayList<Integer>();
-    bounds.add(Integer.valueOf(left)); bounds.add(Integer.valueOf(right));
-    return bounds;
-  }
-
-  private static final class LineBand {
-    int left,right,count;
-    LineBand(int left,int right) { this.left=left; this.right=right; this.count=0; }
   }
 
   private static boolean wallInRow(List<Wall> walls,int x,int top,int bottom) {
