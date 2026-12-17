@@ -11,12 +11,21 @@ import java.util.Vector;
  * independently compilable by the lightweight CI javac step.
  */
 public final class TableReflowViewer {
+  // MotionEvent instances are pooled and may be reused for later gestures.
+  // Deduplicate by the gesture's downTime, never by MotionEvent object identity.
+  private static long lastShownDownTime = Long.MIN_VALUE;
   private TableReflowViewer() {}
 
   public static boolean show(Object view, Object event) {
     if (view == null || event == null) return false;
     boolean tableHit = false;
+    long downTime = Long.MIN_VALUE;
     try {
+      downTime = ((Number)call(event, "getDownTime", new Class<?>[0])).longValue();
+      synchronized (TableReflowViewer.class) {
+        if (lastShownDownTime == downTime) return true;
+        lastShownDownTime = downTime;
+      }
       Object state = call(view, "getRenderState", new Class<?>[0]);
       if (state == null) return fallback(view, event);
       Object pdf = field(state, "pdfRender");
@@ -114,6 +123,9 @@ public final class TableReflowViewer {
       logFailure("Original table bitmap unavailable (page=" + page + ", marker=" + hit[0] + ")", null);
       return false;
     } catch (Throwable failure) {
+      synchronized (TableReflowViewer.class) {
+        if (lastShownDownTime == downTime) lastShownDownTime = Long.MIN_VALUE;
+      }
       logFailure("Table Reflow viewer failed", failure);
       // If this was a table-cell hit, do not invoke the generic block zoom:
       // that path selects the adjacent synthetic frame and shows one cell.
