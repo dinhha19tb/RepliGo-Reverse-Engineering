@@ -5,7 +5,6 @@ on:
     branches:
       - table-zoom-reflow
       - table-zoom-reflow-2
-      - table-zoom-reflow-2-image-trace
   workflow_dispatch:
 
 permissions:
