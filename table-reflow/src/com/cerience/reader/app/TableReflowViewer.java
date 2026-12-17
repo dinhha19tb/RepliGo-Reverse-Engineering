@@ -81,6 +81,7 @@ public final class TableReflowViewer {
       }
       if (hit == null) return fallback(view, event);
       tableHit = true;
+      Class<?> bitmap = Class.forName("android.graphics.Bitmap", true, cl);
 
       // Table 1 is the untouched source graphic emitted before the synthetic
       // Table 2 cells. When the actual hit is that original block, use the
@@ -102,7 +103,6 @@ public final class TableReflowViewer {
       // The marker bounds are in the ORIGINAL PDF page coordinate space.
       // Never pass them through RenderView.getScreenRect(): in Reflow that
       // matrix maps the reflowed layout, not the original PDF page.
-      Class<?> bitmap = Class.forName("android.graphics.Bitmap", true, cl);
       Object pageBitmap = call(pdf, "getPageBitmap", new Class<?>[]{int.class}, page);
       if (pageBitmap != null) {
         // Prefer the original PDF page bitmap when the page cache has one.
