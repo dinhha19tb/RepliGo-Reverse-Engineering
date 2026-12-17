@@ -2,8 +2,6 @@ package com.cerience.reader.app;
 
 import java.lang.reflect.*;
 import java.util.Vector;
-import java.util.Collections;
-import java.util.WeakHashMap;
 
 /**
  * Long-press bridge for cell-split tables.
@@ -13,21 +11,21 @@ import java.util.WeakHashMap;
  * independently compilable by the lightweight CI javac step.
  */
 public final class TableReflowViewer {
-  // A long-press may be delivered through more than one platform path.
-  // Keep the MotionEvent identity briefly (weakly) so one gesture can only
-  // create one dialog.
-  private static final java.util.Map<Object, Boolean> SHOWN_EVENTS =
-      Collections.synchronizedMap(new WeakHashMap<Object, Boolean>());
+  // MotionEvent instances are pooled and may be reused for later gestures.
+  // Deduplicate by the gesture's downTime, never by MotionEvent object identity.
+  private static long lastShownDownTime = Long.MIN_VALUE;
   private TableReflowViewer() {}
 
   public static boolean show(Object view, Object event) {
     if (view == null || event == null) return false;
-    synchronized (SHOWN_EVENTS) {
-      if (SHOWN_EVENTS.containsKey(event)) return true;
-      SHOWN_EVENTS.put(event, Boolean.TRUE);
-    }
     boolean tableHit = false;
+    long downTime = Long.MIN_VALUE;
     try {
+      downTime = ((Number)call(event, "getDownTime", new Class<?>[0])).longValue();
+      synchronized (TableReflowViewer.class) {
+        if (lastShownDownTime == downTime) return true;
+        lastShownDownTime = downTime;
+      }
       Object state = call(view, "getRenderState", new Class<?>[0]);
       if (state == null) return fallback(view, event);
       Object pdf = field(state, "pdfRender");
@@ -125,7 +123,9 @@ public final class TableReflowViewer {
       logFailure("Original table bitmap unavailable (page=" + page + ", marker=" + hit[0] + ")", null);
       return false;
     } catch (Throwable failure) {
-      synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
+      synchronized (TableReflowViewer.class) {
+        if (lastShownDownTime == downTime) lastShownDownTime = Long.MIN_VALUE;
+      }
       logFailure("Table Reflow viewer failed", failure);
       // If this was a table-cell hit, do not invoke the generic block zoom:
       // that path selects the adjacent synthetic frame and shows one cell.
