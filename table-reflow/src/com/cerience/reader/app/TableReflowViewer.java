@@ -2,8 +2,6 @@ package com.cerience.reader.app;
 
 import java.lang.reflect.*;
 import java.util.Vector;
-import java.util.Collections;
-import java.util.WeakHashMap;
 
 /**
  * Long-press bridge for cell-split tables.
@@ -13,19 +11,10 @@ import java.util.WeakHashMap;
  * independently compilable by the lightweight CI javac step.
  */
 public final class TableReflowViewer {
-  // A long-press may be delivered through more than one platform path.
-  // Keep the MotionEvent identity briefly (weakly) so one gesture can only
-  // create one dialog.
-  private static final java.util.Map<Object, Boolean> SHOWN_EVENTS =
-      Collections.synchronizedMap(new WeakHashMap<Object, Boolean>());
   private TableReflowViewer() {}
 
   public static boolean show(Object view, Object event) {
     if (view == null || event == null) return false;
-    synchronized (SHOWN_EVENTS) {
-      if (SHOWN_EVENTS.containsKey(event)) return true;
-      SHOWN_EVENTS.put(event, Boolean.TRUE);
-    }
     boolean tableHit = false;
     try {
       Object state = call(view, "getRenderState", new Class<?>[0]);
@@ -125,7 +114,6 @@ public final class TableReflowViewer {
       logFailure("Original table bitmap unavailable (page=" + page + ", marker=" + hit[0] + ")", null);
       return false;
     } catch (Throwable failure) {
-      synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
       logFailure("Table Reflow viewer failed", failure);
       // If this was a table-cell hit, do not invoke the generic block zoom:
       // that path selects the adjacent synthetic frame and shows one cell.
