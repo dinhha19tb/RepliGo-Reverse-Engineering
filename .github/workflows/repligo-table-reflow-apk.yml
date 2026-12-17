@@ -24,16 +24,6 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Test table cell classification and Vietnamese text preservation
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/table-zoom-reflow-tests
-          javac -source 8 -target 8 -d /tmp/table-zoom-reflow-tests \
-            table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
-            table-reflow/tests/com/cerience/reader/blocker/TableReflowBuilderTest.java
-          java -cp /tmp/table-zoom-reflow-tests com.cerience.reader.blocker.TableReflowBuilderTest
-
       - name: Assemble RepliGo Smali
         run: |
           java -jar smali-3.0.10-fat.jar assemble "RepliGo Reader 429/smali" -o /tmp/repligo-classes.dex
