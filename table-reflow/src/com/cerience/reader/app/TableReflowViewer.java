@@ -16,15 +16,29 @@ public final class TableReflowViewer {
   // A long-press may be delivered through more than one platform path.
   // Keep the MotionEvent identity briefly (weakly) so one gesture can only
   // create one dialog.
-  private static final java.util.Map<Object, Boolean> SHOWN_EVENTS =
-      Collections.synchronizedMap(new WeakHashMap<Object, Boolean>());
+  // MotionEvent instances are pooled and may be recycled/reused by Android.
+  // Key by the RenderView and the gesture's downTime instead of the event object,
+  // so a later long-press cannot be mistaken for an earlier recycled event.
+  private static final java.util.Map<Object, Long> SHOWN_GESTURES =
+      Collections.synchronizedMap(new WeakHashMap<Object, Long>());
   private TableReflowViewer() {}
 
   public static boolean show(Object view, Object event) {
     if (view == null || event == null) return false;
-    synchronized (SHOWN_EVENTS) {
-      if (SHOWN_EVENTS.containsKey(event)) return true;
-      SHOWN_EVENTS.put(event, Boolean.TRUE);
+    long gestureDownTime;
+    try {
+      gestureDownTime = ((Number)call(event, "getDownTime", new Class<?>[0])).longValue();
+    } catch (Throwable unavailable) {
+      try {
+        gestureDownTime = ((Number)call(event, "getEventTime", new Class<?>[0])).longValue();
+      } catch (Throwable noTimestamp) {
+        return fallback(view, event);
+      }
+    }
+    synchronized (SHOWN_GESTURES) {
+      Long previous = SHOWN_GESTURES.get(view);
+      if (previous != null && previous.longValue() == gestureDownTime) return true;
+      SHOWN_GESTURES.put(view, Long.valueOf(gestureDownTime));
     }
     boolean tableHit = false;
     try {
@@ -139,7 +153,6 @@ public final class TableReflowViewer {
       logFailure("Original table bitmap unavailable (page=" + page + ", marker=" + hit[0] + ")", null);
       return false;
     } catch (Throwable failure) {
-      synchronized (SHOWN_EVENTS) { SHOWN_EVENTS.remove(event); }
       logFailure("Table Reflow viewer failed", failure);
       // If this was a table-cell hit, do not invoke the generic block zoom:
       // that path selects the adjacent synthetic frame and shows one cell.
