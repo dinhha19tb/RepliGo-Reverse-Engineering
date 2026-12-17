@@ -3,7 +3,7 @@ import java.util.Vector;
 
 public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
-    testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
+    testCellsAndVietnamese(); testWrappedCellLinesMerged(); testTable2ColumnPairOrder(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
     testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection();
     System.out.println("TableReflowBuilder tests: PASS");
@@ -115,6 +115,32 @@ public final class TableReflowBuilderTest {
           "source visual baselines must remain ordered instead of being flattened into synthetic X coordinates");
     }
   }
+  private static void testTable2ColumnPairOrder() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,300,250,0,-1,3,0,0);
+    for(int x:new int[]{100,200,300}) table.AddObj(new PathColl(x,100,x,250,false,true));
+    for(int y:new int[]{100,150,200,250}) table.AddObj(new PathColl(100,y,300,y,true,false));
+    table.AddObj(line(125,new String[]{"H1:","H2:"}));
+    table.AddObj(line(175,new String[]{"A1","B1"}));
+    table.AddObj(line(225,new String[]{"A2","B2"}));
+    owner.blocks.addElement(table);
+
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==7,"two-column/two-row Table 2 must produce two headings and four data cells; got "+out.size());
+    String[] expected={"H1:","A1","A2","H2:","B1","B2"};
+    for(int i=0;i<expected.length;i++) {
+      BlockObj block=(BlockObj)out.elementAt(i+1);
+      check(block.type==1,"Table-2 item "+i+" must be a text block");
+      check(expected[i].equals(read(block)),
+          "Table-2 column-pair order mismatch at item "+i+": expected "+expected[i]+" got "+read(block));
+      if(i==0 || i==3)
+        check(block.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
+            "column heading must keep its independent highlight background");
+      else
+        check(block.backgroundColor==-1,"cell content must keep its source background");
+    }
+  }
+
   private static int countChar(String value,char target) {
     int count=0;
     for(int i=0;i<value.length();i++) if(value.charAt(i)==target) count++;
