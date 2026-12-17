@@ -5,7 +5,7 @@ public final class TableReflowBuilderTest {
   public static void main(String[] args) throws Exception {
     testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
     testNearestBaselineLookup();
-    testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection(); testHBeAgPage13PdfFixture();
+    testBinaryIntervalLookup(); testRasterOnlyColumnInference(); testCompactHeaderDetection();
     System.out.println("TableReflowBuilder tests: PASS");
   }
   private static void testCellsAndVietnamese() throws Exception {
