@@ -152,16 +152,26 @@ public final class TableReflowBuilder {
     }
     int emittedCells=0;
     int stackTop=rows.get(0);
-    for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
-      int r=re.getKey();
-      if(r<firstDataRow) continue;
-      for (Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce:re.getValue().entrySet()) {
-        int c=ce.getKey();
+    // Keep each column as one semantic group: its heading is emitted once,
+    // immediately followed by all content cells belonging to that column.
+    // Row-major emission separates the headings from their associated content
+    // when a source table contains more than one body row.
+    Set<Integer> emittedHeaderColumns=new HashSet<Integer>();
+    for (int c=0;c<colCount;c++) {
+      for (Map.Entry<Integer,TreeMap<Integer,TreeMap<Integer,List<Object>>>> re:cells.entrySet()) {
+        int r=re.getKey();
+        if(r<firstDataRow) continue;
+        TreeMap<Integer,List<Object>> cellLines=re.getValue().get(Integer.valueOf(c));
+        if(cellLines==null) continue;
+        Map.Entry<Integer,TreeMap<Integer,List<Object>>> ce=
+            new AbstractMap.SimpleImmutableEntry<Integer,TreeMap<Integer,List<Object>>>(
+                Integer.valueOf(c),cellLines);
         int sourceTop=rows.get(r);
         int sourceBottom=rows.get(r+1);
         int tableLeft=cols.get(0), tableRight=cols.get(cols.size()-1);
         int dataHeight=Math.max(1,sourceBottom-sourceTop);
-        TreeMap<Integer,List<Object>> headerLines=repeatHeaders?headerRow.get(c):null;
+        TreeMap<Integer,List<Object>> headerLines=
+            repeatHeaders && emittedHeaderColumns.add(Integer.valueOf(c))?headerRow.get(c):null;
         int headerHeight=headerLines==null?0:Math.max(1,rows.get(1)-rows.get(0));
         int cellHeight=dataHeight+headerHeight;
         int shiftX=tableLeft+12-cols.get(c);
