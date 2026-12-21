@@ -17345,7 +17345,7 @@
 .end method
 
 .method public makeReflowBlocks(IIIIIII)I
-    .locals 97
+    .locals 98
     .param p1, "widthA"    # I
     .param p2, "heightA"    # I
     .param p3, "marginA"    # I
@@ -17466,11 +17466,11 @@
     aput v8, v90, v6
 
     .line 1868
-    move-object/from16 v0, p0
+    invoke-static/range {p0 .. p0}, Lcom/cerience/reader/blocker/TableReflowBuilder;->prepare(Ljava/lang/Object;)Ljava/util/Vector;
 
-    iget-object v6, v0, Lcom/cerience/reader/blocker/Blocker;->blocks:Ljava/util/Vector;
+    move-result-object v97
 
-    invoke-virtual {v6}, Ljava/util/Vector;->elements()Ljava/util/Enumeration;
+    invoke-virtual/range {v97 .. v97}, Ljava/util/Vector;->elements()Ljava/util/Enumeration;
 
     move-result-object v52
 
@@ -17758,8 +17758,8 @@
     .line 2296
     const/16 v62, 0x0
 
-    .line 2298
-    :cond_7
+.line 2298
+:cond_7
     move-object/from16 v0, v78
 
     iget v6, v0, Lcom/cerience/reader/blocker/ReflowBlockObj;->xBegin:I
@@ -17803,6 +17803,14 @@
     move-object/from16 v0, v78
 
     invoke-virtual {v6, v0}, Ljava/util/Vector;->addElement(Ljava/lang/Object;)V
+
+    # Append a sibling graphic Reflow block after the synthetic text cell.
+    move-object/from16 v0, p0
+    move-object/from16 v1, v78
+    move-object/from16 v2, v46
+    move/from16 v3, p3
+    move/from16 v4, p1
+    invoke-static/range {v0 .. v4}, Lcom/cerience/reader/blocker/TableReflowBuilder;->addReflowFrame(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;II)V
 
     .line 2303
     move/from16 v71, v73
@@ -18934,6 +18942,21 @@
 
     .line 2066
     :cond_33
+    # Synthetic table cells carry 0x80 on the first CharObj of each source
+    # TextLineObj. Honor that marker as a hard line boundary before width
+    # wrapping, rather than concatenating adjacent table cells/lines.
+    move-object/from16 v6, v83
+    iget-object v6, v6, Lcom/cerience/reader/blocker/Blocker$ReflowWordInfo;->characters:Ljava/util/Vector;
+    const/4 v7, 0x0
+    invoke-virtual {v6, v7}, Ljava/util/Vector;->elementAt(I)Ljava/lang/Object;
+    move-result-object v6
+    check-cast v6, Lcom/cerience/reader/blocker/Blocker$ReflowCharInfo;
+    iget-object v6, v6, Lcom/cerience/reader/blocker/Blocker$ReflowCharInfo;->character:Lcom/cerience/reader/blocker/CharObj;
+    iget v6, v6, Lcom/cerience/reader/blocker/CharObj;->flags:I
+    and-int/lit16 v6, v6, 0x80
+    if-eqz v6, :cond_table_no_forced_line
+    const/16 v38, 0x1
+    :cond_table_no_forced_line
     if-eqz v37, :cond_34
 
     move-object/from16 v0, v83

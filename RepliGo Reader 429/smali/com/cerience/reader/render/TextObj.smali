@@ -3183,6 +3183,48 @@
 
 
 # virtual methods
+.method public addTextCharOnly(C)V
+    .locals 5
+    .param p1, "ch"    # C
+
+    const/4 v4, 0x0
+    iget v1, p0, Lcom/cerience/reader/render/TextObj;->textArraySize:I
+    iget v2, p0, Lcom/cerience/reader/render/TextObj;->arrayCapacity:I
+    if-ne v1, v2, :cond_text_only_append
+
+    # Grow all three parallel buffers together, while preserving their
+    # independent text/glyph lengths.
+    mul-int/lit8 v2, v2, 0x2
+    iput v2, p0, Lcom/cerience/reader/render/TextObj;->arrayCapacity:I
+    new-array v0, v2, [C
+    iget-object v3, p0, Lcom/cerience/reader/render/TextObj;->text:[C
+    iget v1, p0, Lcom/cerience/reader/render/TextObj;->textArraySize:I
+    invoke-static {v3, v4, v0, v4, v1}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+    iput-object v0, p0, Lcom/cerience/reader/render/TextObj;->text:[C
+
+    new-array v0, v2, [C
+    iget-object v3, p0, Lcom/cerience/reader/render/TextObj;->glyphBuf:[C
+    iget v1, p0, Lcom/cerience/reader/render/TextObj;->glyphArraySize:I
+    invoke-static {v3, v4, v0, v4, v1}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+    iput-object v0, p0, Lcom/cerience/reader/render/TextObj;->glyphBuf:[C
+
+    mul-int/lit8 v2, v2, 0x2
+    new-array v0, v2, [I
+    iget-object v3, p0, Lcom/cerience/reader/render/TextObj;->xyUserPts:[I
+    iget v1, p0, Lcom/cerience/reader/render/TextObj;->glyphArraySize:I
+    mul-int/lit8 v1, v1, 0x2
+    invoke-static {v3, v4, v0, v4, v1}, Ljava/lang/System;->arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V
+    iput-object v0, p0, Lcom/cerience/reader/render/TextObj;->xyUserPts:[I
+
+    :cond_text_only_append
+    iget-object v0, p0, Lcom/cerience/reader/render/TextObj;->text:[C
+    iget v1, p0, Lcom/cerience/reader/render/TextObj;->textArraySize:I
+    add-int/lit8 v2, v1, 0x1
+    iput v2, p0, Lcom/cerience/reader/render/TextObj;->textArraySize:I
+    aput-char p1, v0, v1
+    return-void
+.end method
+
 .method public addChar(CCII)V
     .locals 6
     .param p1, "ch"    # C
@@ -3192,6 +3234,15 @@
 
     .prologue
     const/4 v5, 0x0
+
+    # 0xffff is reserved for synthetic punctuation: keep its Unicode text,
+    # but do not send an embedded-PDF glyph to the renderer. A system-font
+    # vector outline is emitted by TableReflowBuilder instead.
+    const/16 v0, 0xffff
+    if-ne p2, v0, :cond_add_char_normal
+    invoke-virtual {p0, p1}, Lcom/cerience/reader/render/TextObj;->addTextCharOnly(C)V
+    return-void
+    :cond_add_char_normal
 
     .line 79
     iget v3, p0, Lcom/cerience/reader/render/TextObj;->glyphArraySize:I
