@@ -6,6 +6,7 @@ on:
       - table-zoom-reflow
       - table-zoom-reflow-2
       - table-reflow2-cell-order-fix
+      - table-zoom-reflow-touch
   workflow_dispatch:
 
 permissions:
