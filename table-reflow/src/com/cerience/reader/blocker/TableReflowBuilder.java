@@ -294,7 +294,11 @@ public final class TableReflowBuilder {
       int color=0xff444444;
       addPath.invoke(frameBlock,makePathColl(left,verticalTop,left+2,bottom,layer,color,cl));
       addPath.invoke(frameBlock,makePathColl(right-2,verticalTop,right,bottom,layer,color,cl));
-      addPath.invoke(frameBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
+      // Draw the bottom edge once, at the end of the complete stacked table.
+      // Per-cell bottom edges duplicate source row rules and create excessive
+      // horizontal lines in Reflow mode.
+      if(source[5]==1)
+        addPath.invoke(frameBlock,makePathColl(left,bottom-2,right,bottom,layer,color,cl));
       if(source[4]==1)
         addPath.invoke(frameBlock,makePathColl(left,top,right,top+2,layer,color,cl));
 
