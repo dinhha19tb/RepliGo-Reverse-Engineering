@@ -25,6 +25,11 @@ public final class TableReflowViewer {
 
   public static boolean show(Object view, Object event) {
     if (view == null || event == null) return false;
+    // In Reflow mode, a long-press on ordinary text belongs to RepliGo's
+    // native text-selection handler (scheduled from onShowPress), not the
+    // table/image zoom handler. Returning false here deliberately avoids
+    // the generic BlockZoomDialog fallback as well.
+    if (isReflowTextHit(view, event)) return false;
     long gestureDownTime;
     try {
       gestureDownTime = ((Number)call(event, "getDownTime", new Class<?>[0])).longValue();
@@ -158,6 +163,48 @@ public final class TableReflowViewer {
       // that path selects the adjacent synthetic frame and shows one cell.
       return tableHit ? false : fallback(view, event);
     }
+  }
+
+  /**
+   * True only when the gesture point resolves to actual text in Reflow
+   * coordinates. Fail open on reflection/API mismatches so table zoom keeps
+   * its previous behavior for non-text hits.
+   */
+  private static boolean isReflowTextHit(Object view, Object event) {
+    try {
+      Object state = call(view, "getRenderState", new Class<?>[0]);
+      if (state == null || !bool(field(state, "readMode"))) return false;
+      Object pdf = field(state, "pdfRender");
+      if (pdf == null) return false;
+      float sx = ((Number)call(event, "getX", new Class<?>[0])).floatValue();
+      float sy = ((Number)call(event, "getY", new Class<?>[0])).floatValue();
+      ClassLoader cl = view.getClass().getClassLoader();
+      int activePage = number(field(state, "pageNum"));
+      int pointPage = 0;
+      Object rc = field(state, "rc");
+      if (rc != null) {
+        try {
+          Class<?> xyPoint = Class.forName("com.cerience.reader.render.XYPoint", true, cl);
+          Object screenPoint = xyPoint.getConstructor(int.class, int.class)
+              .newInstance(Math.round(sx), Math.round(sy));
+          pointPage = ((Number)call(rc, "getPageFromPoint",
+              new Class<?>[]{xyPoint}, screenPoint)).intValue();
+        } catch (Throwable ignored) {}
+      }
+      int[] candidates = new int[]{activePage, pointPage};
+      for (int i = 0; i < candidates.length; i++) {
+        int page = candidates[i];
+        if (page <= 0 || (i == 1 && page == candidates[0])) continue;
+        Object pagePoint = call(view, "getPagePoint",
+            new Class<?>[]{int.class, float.class, float.class}, page, sx, sy);
+        if (pagePoint == null) continue;
+        Object hit = call(pdf, "isTextAtPoint",
+            new Class<?>[]{pagePoint.getClass(), boolean.class, int.class},
+            pagePoint, true, page);
+        if (Boolean.TRUE.equals(hit)) return true;
+      }
+    } catch (Throwable ignored) {}
+    return false;
   }
 
 
