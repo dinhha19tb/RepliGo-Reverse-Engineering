@@ -23534,6 +23534,27 @@
 
     if-ne v3, v5, :cond_4
 
+    # A quick Reflow tap must behave like a blank-area tap. The delayed
+    # native text selector is queued from onShowPress(); cancel it on release
+    # before it can select a word. A real long-press has already fired and is
+    # still handled by GestureDetector.onLongPress / TableReflowViewer.
+    move-object/from16 v0, p0
+
+    iget-object v3, v0, Lcom/cerience/reader/app/RenderView;->rs:Lcom/cerience/reader/app/RenderState;
+
+    iget-boolean v3, v3, Lcom/cerience/reader/app/RenderState;->readMode:Z
+
+    if-eqz v3, :cond_reflow_tap_cancel_done
+
+    move-object/from16 v0, p0
+
+    iget-object v3, v0, Lcom/cerience/reader/app/RenderView;->longPressHandler:Landroid/os/Handler;
+
+    const/4 v5, 0x0
+
+    invoke-virtual {v3, v5}, Landroid/os/Handler;->removeMessages(I)V
+
+    :cond_reflow_tap_cancel_done
     .line 2640
     move-object/from16 v0, p0
 
