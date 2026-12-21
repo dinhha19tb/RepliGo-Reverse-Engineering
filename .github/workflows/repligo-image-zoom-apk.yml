@@ -1,9 +1,13 @@
-name: Build RepliGo Reflow image and table viewer APK
+name: Build RepliGo table-zoom APK
+# Rebuilds the current table-zoom branch state, including toolbar spacing fixes.
 
 on:
   push:
     branches:
-      - main
+      - table-zoom
+    paths:
+      - "RepliGo Reader 429/**"
+      - ".github/workflows/repligo-image-zoom-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,8 +17,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout table-zoom
         uses: actions/checkout@v4
+        with:
+          ref: table-zoom
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -27,20 +33,35 @@ jobs:
           java -jar apktool_3.0.3.jar --version
           java -jar smali-3.0.10-fat.jar --version
 
+      - name: Verify RepliGo project structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "RepliGo Reader 429/apktool.yml"
+          test -f "RepliGo Reader 429/AndroidManifest.xml"
+          test -f "RepliGo Reader 429/smali/com/cerience/reader/app/BlockZoomDialog.smali"
+          test -f "RepliGo Reader 429/smali/com/cerience/reader/app/RenderView\$SimpleOnGestureListener.smali"
+          find "RepliGo Reader 429" -maxdepth 1 -type d -name 'smali*' -print
+
       - name: Assemble Smali sources
         shell: bash
         run: |
           set -euo pipefail
-          for dir in extracted_project/repligo_429/smali*; do
-            [ -d "$dir" ] || continue
+          found=0
+          while IFS= read -r -d '' dir; do
+            found=1
             name="$(basename "$dir")"
+            echo "Assembling $dir"
             java -jar smali-3.0.10-fat.jar assemble "$dir" -o "/tmp/$name.dex"
-          done
+          done < <(find "RepliGo Reader 429" -mindepth 1 -maxdepth 1 -type d -name 'smali*' -print0)
+          test "$found" -eq 1
 
       - name: Rebuild APK with Apktool
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p output
-          java -jar apktool_3.0.3.jar b extracted_project/repligo_429 -o output/RepliGo-Reader-4.2.9-reflow-image-table-unsigned.apk
+          java -jar apktool_3.0.3.jar b "RepliGo Reader 429" -o output/RepliGo-Reader-4.2.9-table-zoom-unsigned.apk
 
       - name: Set up Android SDK build tools
         uses: android-actions/setup-android@v3
@@ -53,26 +74,26 @@ jobs:
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/35.0.0"
           keytool -genkeypair -v \
-            -keystore output/repligo-debug.keystore \
+            -keystore output/repligo-table-zoom-debug.keystore \
             -storepass android -keypass android \
-            -alias repligo-debug -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=RepliGo Debug,O=RepliGo,C=VN"
+            -alias repligo-table-zoom -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=RepliGo Table Zoom,O=RepliGo,C=VN"
           "$BT/zipalign" -f -p 4 \
-            output/RepliGo-Reader-4.2.9-reflow-image-table-unsigned.apk \
-            output/RepliGo-Reader-4.2.9-reflow-image-table-aligned.apk
+            output/RepliGo-Reader-4.2.9-table-zoom-unsigned.apk \
+            output/RepliGo-Reader-4.2.9-table-zoom-aligned.apk
           "$BT/apksigner" sign \
-            --ks output/repligo-debug.keystore \
-            --ks-key-alias repligo-debug \
+            --ks output/repligo-table-zoom-debug.keystore \
+            --ks-key-alias repligo-table-zoom \
             --ks-pass pass:android --key-pass pass:android \
-            --out output/RepliGo-Reader-4.2.9-reflow-image-table.apk \
-            output/RepliGo-Reader-4.2.9-reflow-image-table-aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs output/RepliGo-Reader-4.2.9-reflow-image-table.apk
-          sha256sum output/RepliGo-Reader-4.2.9-reflow-image-table.apk
+            --out output/RepliGo-Reader-4.2.9-table-zoom.apk \
+            output/RepliGo-Reader-4.2.9-table-zoom-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs output/RepliGo-Reader-4.2.9-table-zoom.apk
+          sha256sum output/RepliGo-Reader-4.2.9-table-zoom.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: repligo-reflow-image-table-apk
-          path: output/RepliGo-Reader-4.2.9-reflow-image-table.apk
+          name: repligo-reader-4.2.9-table-zoom-apk
+          path: output/RepliGo-Reader-4.2.9-table-zoom.apk
           if-no-files-found: error
           retention-days: 30

@@ -1,0 +1,233 @@
+package com.cerience.reader.blocker;
+import java.util.Vector;
+
+public final class TableReflowBuilderTest {
+  public static void main(String[] args) throws Exception {
+    testCellsAndVietnamese(); testWrappedCellLinesMerged(); testFallback(); testSelectionCoordinates();
+    testNearestBaselineLookup();
+    testBinaryIntervalLookup();
+    System.out.println("TableReflowBuilder tests: PASS");
+  }
+  private static void testCellsAndVietnamese() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
+    for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
+    for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
+    table.AddObj(line(150,new String[]{"STT","Dấu hiệu:","Tiêu chuẩn"}));
+    table.AddObj(line(250,new String[]{"1","khí phế thũng","giảm thông khí"}));
+    owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
+    String[] values={"1","khí phế thũng","giảm thông khí"};
+    check(out.size()==7,"original table and separate highlighted heading/data blocks expected, got "+out.size());
+    check(out.elementAt(0)==table,"original table must remain first and unchanged");
+    int previousTop=Integer.MIN_VALUE;
+    for(int i=0;i<3;i++){
+      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      check(headingBlock.type==1 && dataBlock.type==1,"heading and data must be text blocks");
+      check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
+          "heading must have its own visible highlight background");
+      check(dataBlock.backgroundColor==-1,"data block must keep the source transparent background");
+      check(headingBlock.yBegin>=previousTop,"heading block "+i+" is not stacked in reading order");
+      check(dataBlock.yBegin>=headingBlock.yBegin,"data block must follow its heading");
+      check(dataBlock.yEnd>dataBlock.yBegin,"data block has invalid vertical bounds");
+      previousTop=dataBlock.yEnd;
+      check(headingBlock.objs.size()==1 && dataBlock.objs.size()==1,
+          "heading and data must be separate Reflow blocks");
+      TextLineObj heading=(TextLineObj)headingBlock.objs.elementAt(0);
+      TextLineObj value=(TextLineObj)dataBlock.objs.elementAt(0);
+      check(headings[i].equals(read(heading)),"cell "+i+" heading must end with one colon: "+read(heading));
+      check((heading.firstWord.firstChar.flags&0x80)!=0,"heading source line lacks a hard Reflow line-break marker");
+      check(countChar(read(heading),':')==1,"each table heading must contain exactly one colon: "+read(heading));
+      CharObj colon=heading.lastWord.lastChar;
+      check(colon.unicodeValue==':',"heading must end in a colon");
+      check(values[i].equals(read(value)),"cell "+i+" data mismatch: "+read(value));
+      check(heading.yBegin<value.yBegin,"cell "+i+" heading must appear before its data");
+    }
+    check(owner.blocks.size()==1 && table.objs.size()==9,"source page objects were mutated");
+    int[] frame=TableReflowBuilder.computeFrameBounds(240,310,12,600);
+    check(frame[0]==12 && frame[2]==588,"frame did not use the full Reflow content width");
+    check(frame[1]==237 && frame[3]==313,"frame did not use Reflow-space vertical bounds");
+    int[] narrow=TableReflowBuilder.computeFrameBounds(1,0,20,24);
+    check(narrow[0]==11 && narrow[2]==13,"narrow viewport frame must stay inside the viewport");
+    check(narrow[1]==0 && narrow[3]>narrow[1],"frame must have a visible non-negative height");
+    int[] tiny=TableReflowBuilder.computeFrameBounds(0,0,8,1);
+    check(tiny[0]==0 && tiny[2]==2,"degenerate viewport must still produce valid non-zero width");
+    check(TableReflowBuilder.mapOutputToSource(150,2,1,50)==50,
+        "output X/Y coordinate was not inverted through the Reflow transform");
+    check(TableReflowBuilder.mapOutputToSource(260,3,2,20)==160,
+        "fractional Reflow transform was not inverted correctly");
+    check(TableReflowBuilder.frameVerticalTop(true,237,310)==237,"first cell side edge must start at the table top edge");
+    check(TableReflowBuilder.frameVerticalTop(false,400,313)==313,"following side edge must join the previous cell divider");
+    try {
+      java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
+      boundsField.setAccessible(true);
+      java.util.Map bounds=(java.util.Map)boundsField.get(null);
+      int[] markerBounds=(int[])bounds.get(out.elementAt(1));
+      check(markerBounds!=null && markerBounds.length>=7,"table marker metadata missing");
+      check(markerBounds[4]==1,"first reflow cell must start the outer rectangle at its top edge");
+      check(markerBounds[5]==0,"first reflow cell must leave the outer rectangle open at the bottom");
+      check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
+      int[] lastCellBounds=(int[])bounds.get(out.elementAt(6));
+      check(lastCellBounds!=null && lastCellBounds[5]==1,
+          "last reflow cell must close the outer rectangle at its bottom edge");
+      check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
+    } catch (Exception e) { throw new AssertionError("could not inspect source marker metadata",e); }
+  }
+  private static void testWrappedCellLinesMerged() throws Exception {
+    Blocker owner=new Blocker();
+    BlockObj table=new BlockObj(100,100,400,300,0,-1,3,0,0);
+    for(int x:new int[]{100,200,300,400}) table.AddObj(new PathColl(x,100,x,300,false,true));
+    for(int y:new int[]{100,200,300}) table.AddObj(new PathColl(100,y,400,y,true,false));
+    table.AddObj(line(150,new String[]{"A:","B:","C:"}));
+    table.AddObj(line(165,new String[]{"bc","de","fg"}));
+    table.AddObj(line(225,new String[]{"Abc","Ghi","Mno"}));
+    table.AddObj(line(250,new String[]{"def","Jkl","Pqr"}));
+    owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==7,"three separate heading/data pairs expected, got "+out.size());
+    String[] expected={"Abcdef","GhiJkl","MnoPqr"};
+    for(int i=0;i<3;i++) {
+      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,"wrapped heading must retain highlight background");
+      check(headingBlock.objs.size()==2 && dataBlock.objs.size()==2,
+          "each original visual baseline must remain a separate TextLineObj inside the same Reflow block");
+      TextLineObj headingFirst=(TextLineObj)headingBlock.objs.elementAt(0);
+      TextLineObj headingSecond=(TextLineObj)headingBlock.objs.elementAt(1);
+      String[] expectedHeadings={"Abc:","Bde:","Cfg:"};
+      check(expectedHeadings[i].equals(read(headingBlock)),
+          "source heading lines must retain reading order; expected "+expectedHeadings[i]+" got "+read(headingBlock));
+      check(countChar(read(headingBlock),':')==1,"heading must contain exactly one colon: "+read(headingBlock));
+      check((headingFirst.firstWord.firstChar.flags&0x80)!=0,"first heading line must mark the cell start");
+      check((headingSecond.firstWord.firstChar.flags&0x80)==0,
+          "a visual source wrap must not become a new hard paragraph start");
+      TextLineObj dataFirst=(TextLineObj)dataBlock.objs.elementAt(0);
+      TextLineObj dataSecond=(TextLineObj)dataBlock.objs.elementAt(1);
+      check(expected[i].equals(read(dataBlock)),
+          "source data lines must retain reading order; expected "+expected[i]+" got "+read(dataBlock));
+      check((dataFirst.firstWord.firstChar.flags&0x80)!=0,
+          "first data line must mark the cell start");
+      check((dataSecond.firstWord.firstChar.flags&0x80)==0,
+          "a visual data wrap must not become a new hard paragraph start");
+      check(dataFirst.baseline<dataSecond.baseline,
+          "source visual baselines must remain ordered instead of being flattened into synthetic X coordinates");
+    }
+  }
+  private static int countChar(String value,char target) {
+    int count=0;
+    for(int i=0;i<value.length();i++) if(value.charAt(i)==target) count++;
+    return count;
+  }
+  private static void testFallback(){
+    Blocker owner=new Blocker(); BlockObj table=new BlockObj(0,0,300,200,0,-1,3,0,0);
+    table.AddObj(line(50,new String[]{"keep"})); owner.blocks.addElement(table);
+    Vector out=TableReflowBuilder.prepare(owner);
+    check(out.size()==1 && out.elementAt(0)==table,"invalid grid did not fall back");
+  }
+  private static void testSelectionCoordinates() throws Exception {
+    CharObj original=new CharObj('A');
+    CharObj clone=new CharObj('A');
+    clone.reflowXBegin=31; clone.reflowXEnd=42;
+    clone.reflowYBegin=53; clone.reflowYEnd=67;
+    java.lang.reflect.Field mapField=TableReflowBuilder.class.getDeclaredField("SOURCE_CHARS");
+    mapField.setAccessible(true);
+    java.util.Map map=(java.util.Map)mapField.get(null);
+    map.put(clone,original);
+    BlockObj cell=new BlockObj(0,0,100,100,0,-1,1,0,0);
+    TextLineObj ln=line(60,new String[]{"A"});
+    WordObj word=ln.firstWord;
+    word.firstChar=clone; word.lastChar=clone;
+    cell.AddObj(ln);
+    TableReflowBuilder.syncReflowSelection(cell);
+    check(original.reflowXBegin==31 && original.reflowXEnd==42,
+        "Reflow X hitbox was not copied to the original character");
+    check(original.reflowYBegin==53 && original.reflowYEnd==67,
+        "Reflow Y hitbox was not copied to the original character");
+    check(original.xBegin==0 && original.yBegin==0,
+        "source PDF coordinates must remain unchanged");
+    map.remove(clone);
+  }
+
+  private static void testNearestBaselineLookup() {
+    java.util.TreeMap<Integer,String> baselines = new java.util.TreeMap<Integer,String>();
+    baselines.put(100, "first");
+    baselines.put(110, "second");
+    baselines.put(130, "third");
+    check(Integer.valueOf(110).equals(TableReflowBuilder.near(baselines, 109, 4)),
+        "nearest baseline lookup failed for a value between keys");
+    check(Integer.valueOf(100).equals(TableReflowBuilder.near(baselines, 105, 5)),
+        "equal-distance baseline ties must prefer the lower key");
+    check(Integer.valueOf(130).equals(TableReflowBuilder.near(baselines, 134, 4)),
+        "nearest baseline lookup failed at the upper tolerance boundary");
+    check(TableReflowBuilder.near(baselines, 120, 4) == null,
+        "baseline outside tolerance must not be merged");
+    check(TableReflowBuilder.near(baselines, 100, -1) == null,
+        "negative tolerance must not match any baseline");
+    check(TableReflowBuilder.near(new java.util.TreeMap<Integer,String>(), 100, 4) == null,
+        "empty baseline map must return no match");
+  }
+
+  private static void testBinaryIntervalLookup() {
+    java.util.List<Integer> bounds = java.util.Arrays.asList(0, 100, 200, 300, 500);
+    check(TableReflowBuilder.interval(bounds, 0) == 0, "first table edge was not assigned to the first cell");
+    check(TableReflowBuilder.interval(bounds, 99) == 0, "first interval lookup failed");
+    check(TableReflowBuilder.interval(bounds, 100) == 0,
+        "a divider point must remain assigned to the preceding interval");
+    check(TableReflowBuilder.interval(bounds, 101) == 1, "middle interval lookup failed");
+    check(TableReflowBuilder.interval(bounds, 300) == 2,
+        "a later divider point must remain assigned to the preceding interval");
+    check(TableReflowBuilder.interval(bounds, 500) == 3, "last table edge was not assigned to the final cell");
+    check(TableReflowBuilder.interval(bounds, -1) == -1, "point before the table must not match");
+    check(TableReflowBuilder.interval(bounds, 501) == -1, "point after the table must not match");
+    check(TableReflowBuilder.interval(java.util.Collections.<Integer>emptyList(), 10) == -1,
+        "empty grid must not match");
+  }
+  private static TextLineObj line(int baseline,String[] values){
+    TextLineObj l=new TextLineObj(100,baseline-8,400,baseline+2,baseline,0,12,0,0);
+    for(int c=0;c<values.length;c++) l.AddWord(word(110+c*100,baseline,values[c]));
+    return l;
+  }
+  private static WordObj word(int x,int y,String s){
+    WordObj w=new WordObj(x,y-8,x+78,y+2,y,12); CharObj first=null,prev=null;
+    for(int i=0;i<s.length();i++){CharObj c=new CharObj(s.charAt(i));if(first==null)first=c;if(prev!=null){prev.nextChar=c;c.prevChar=prev;}prev=c;}
+    w.firstChar=first;w.lastChar=prev;return w;
+  }
+  private static String read(BlockObj block) {
+    StringBuilder b=new StringBuilder();
+    for(int i=0;i<block.objs.size();i++) b.append(read((TextLineObj)block.objs.elementAt(i)));
+    return b.toString();
+  }
+  private static String read(TextLineObj l){
+    StringBuilder b=new StringBuilder();
+    for(WordObj w=l.firstWord;w!=null;w=w.nextWord)for(CharObj c=w.firstChar;c!=null;c=c.nextChar)b.append(c.unicodeValue);
+    return b.toString();
+  }
+  private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+}
+final class Blocker { Vector blocks=new Vector(); }
+final class BlockObj {
+  int xBegin,yBegin,xEnd,yEnd,layer,backgroundColor,type,direction,wMode; Vector objs=new Vector();
+  BlockObj(int a,int b,int c,int d,int e,int f,int g,int h,int i){xBegin=a;yBegin=b;xEnd=c;yEnd=d;layer=e;backgroundColor=f;type=g;direction=h;wMode=i;}
+  public void AddObj(Object o){objs.add(o);} public void AddTextLine(TextLineObj l){objs.add(l);}
+}
+final class PathColl {
+  int xBegin,yBegin,xEnd,yEnd; boolean bHorLine,bVertLine;
+  PathColl(int a,int b,int c,int d,boolean h,boolean v){xBegin=a;yBegin=b;xEnd=c;yEnd=d;bHorLine=h;bVertLine=v;}
+}
+final class TextLineObj {
+  int xBegin,yBegin,xEnd,yEnd,baseline,layer,fontSize,direction,wMode; WordObj firstWord,lastWord;
+  TextLineObj(int a,int b,int c,int d,int e,int f,int g,int h,int i){xBegin=a;yBegin=b;xEnd=c;yEnd=d;baseline=e;layer=f;fontSize=g;direction=h;wMode=i;}
+  public void AddWord(WordObj w){if(firstWord==null)firstWord=lastWord=w;else{lastWord.nextWord=w;w.prevWord=lastWord;lastWord=w;}}
+}
+final class WordObj {
+  int xBegin,yBegin,xEnd,yEnd,baseline,fontSize; CharObj firstChar,lastChar; WordObj nextWord,prevWord;
+  WordObj(int a,int b,int c,int d,int e,int f){xBegin=a;yBegin=b;xEnd=c;yEnd=d;baseline=e;fontSize=f;}
+}
+final class CharObj {
+  char unicodeValue; CharObj nextChar,prevChar;
+  int xBegin,yBegin,xEnd,yEnd,reflowXBegin,reflowXEnd,reflowYBegin,reflowYEnd,flags,index,fontSize;
+  char glyphValue; Object textObj;
+  CharObj(char c){unicodeValue=c;}
+}

@@ -1642,11 +1642,15 @@
 .end method
 
 .method public onLongPress(Landroid/view/MotionEvent;)V
-    .locals 0
+    .locals 1
     .param p1, "e"    # Landroid/view/MotionEvent;
 
     .prologue
-    .line 5380
+    # Route through the source-aware helper first. It resolves synthetic
+    # table cells to the original PDF table, then falls back to image zoom.
+    iget-object v0, p0, Lcom/cerience/reader/app/RenderView$SimpleOnGestureListener;->this$0:Lcom/cerience/reader/app/RenderView;
+    invoke-static {v0, p1}, Lcom/cerience/reader/app/TableReflowViewer;->show(Ljava/lang/Object;Ljava/lang/Object;)Z
+    move-result v0
     return-void
 .end method
 
