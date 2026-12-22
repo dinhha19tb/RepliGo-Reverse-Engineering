@@ -8,6 +8,8 @@ on:
       - table-reflow2-cell-order-fix
       - table-zoom-reflow-touch
       - mod
+      - table-scan-1
+      - table-scan-2
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,7 @@ jobs:
           mkdir -p /tmp/table-zoom-reflow-tests
           javac -source 8 -target 8 -d /tmp/table-zoom-reflow-tests \
             table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-reflow/src/com/cerience/reader/blocker/ScannedTableSupport.java \
             table-reflow/tests/com/cerience/reader/blocker/TableReflowBuilderTest.java
           java -cp /tmp/table-zoom-reflow-tests com.cerience.reader.blocker.TableReflowBuilderTest
 
@@ -56,6 +59,7 @@ jobs:
           set -euo pipefail
           javac -source 8 -target 8 -d output/helper-classes \
             table-reflow/src/com/cerience/reader/blocker/TableReflowBuilder.java \
+            table-reflow/src/com/cerience/reader/blocker/ScannedTableSupport.java \
             table-reflow/src/com/cerience/reader/app/TableReflowViewer.java
           BT="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p output/helper-dex
