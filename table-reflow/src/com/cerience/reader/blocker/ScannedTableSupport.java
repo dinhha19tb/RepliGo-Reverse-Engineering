@@ -32,6 +32,8 @@ public final class ScannedTableSupport {
     }
     IdentityHashMap<Object,Boolean> tableLines=new IdentityHashMap<Object,Boolean>();
     IdentityHashMap<Object,Boolean> sourceTextBlocks=new IdentityHashMap<Object,Boolean>();
+    IdentityHashMap<Object,Boolean> lastRowBlocks=new IdentityHashMap<Object,Boolean>();
+    IdentityHashMap<Object,Integer> lastRowBaseline=new IdentityHashMap<Object,Integer>();
     int assigned=0,populated=0,minLayer=Integer.MAX_VALUE;
     for(int bi=0;bi<source.size();bi++){
       Object block=source.elementAt(bi);
@@ -48,8 +50,43 @@ public final class ScannedTableSupport {
         tableLines.put(line,Boolean.TRUE);
         hasTableLine=true;assigned++;
         minLayer=Math.min(minLayer,n(line,"layer"));
+        if(row==rows-1){
+          lastRowBlocks.put(block,Boolean.TRUE);
+          Integer previous=lastRowBaseline.get(block);
+          int baseline=n(line,"baseline");
+          if(previous==null||baseline>previous.intValue())
+            lastRowBaseline.put(block,Integer.valueOf(baseline));
+        }
       }
       if(hasTableLine)sourceTextBlocks.put(block,Boolean.TRUE);
+    }
+
+    // Attach an OCR continuation line directly to the final table row when
+    // it belongs to a text block that already contributed text to that row.
+    // This deliberately leaves the detected grid unchanged: only the missed
+    // trailing line is moved into the final cell, rather than widening the
+    // table or changing its row/column boundaries.
+    for(int bi=0;bi<source.size();bi++){
+      Object block=source.elementAt(bi);
+      if(!lastRowBlocks.containsKey(block))continue;
+      Vector objs=(Vector)field(block,"objs").get(block);
+      Integer lastBaselineValue=lastRowBaseline.get(block);
+      if(lastBaselineValue==null)continue;
+      int lastBaseline=lastBaselineValue.intValue();
+      for(int oi=0;oi<objs.size();oi++){
+        Object line=objs.elementAt(oi);
+        if(!line.getClass().getName().equals(P+"TextLineObj")||tableLines.containsKey(line))continue;
+        int baseline=n(line,"baseline");
+        int font=Math.max(12,n(line,"fontSize"));
+        if(baseline<=lastBaseline||baseline-lastBaseline>Math.max(24,font*5))continue;
+        int x=n(line,"xBegin");
+        int col=interval(grid.xs,x);
+        if(col<0||col>=cols||x<grid.xs[0]||x>grid.xs[cols])continue;
+        cells.get(rows-1).get(col).add(line);
+        tableLines.put(line,Boolean.TRUE);
+        assigned++;
+        minLayer=Math.min(minLayer,n(line,"layer"));
+      }
     }
     if(assigned<(grid.raster?2:6))return output;
     for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){
@@ -187,16 +224,13 @@ public final class ScannedTableSupport {
   // repeated x-start anchors. No image pixels or PathColl objects are queried.
   private static Grid detectOcr(Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
     ArrayList<Object> lines=new ArrayList<Object>();
-    IdentityHashMap<Object,Object> lineOwners=new IdentityHashMap<Object,Object>();
+    ArrayList<Object> lines=new ArrayList<Object>();
     for(int i=0;i<source.size();i++){
       Object block=source.elementAt(i);if(n(block,"type")!=1)continue;
       Vector objs=(Vector)field(block,"objs").get(block);
       for(int j=0;j<objs.size();j++){
         Object line=objs.elementAt(j);
-        if(line.getClass().getName().equals(P+"TextLineObj")&&n(line,"wMode")==0){
-          lines.add(line);
-          lineOwners.put(line,block);
-        }
+        if(line.getClass().getName().equals(P+"TextLineObj")&&n(line,"wMode")==0)lines.add(line);
       }
     }
     if(lines.size()<6)return null;
@@ -237,33 +271,7 @@ public final class ScannedTableSupport {
       for(Object line:rows.get(i).lines)nextTop=Math.min(nextTop,n(line,"yBegin"));
       ys[i]=(prevBottom+nextTop)/2;
     }
-    // The last OCR baseline containing multiple column anchors is not
-    // necessarily the last visual line in the table. A narrow final cell can
-    // wrap its last words onto a baseline that has only one x-anchor (for
-    // example, the trailing phrase "dưới của phổi"). Keep such continuation
-    // lines when they belong to a source text block already represented in
-    // the last detected table band. This extends only the bottom edge; it does
-    // not change the detected row/column structure or the synthetic type-3
-    // Table 1 object.
-    IdentityHashMap<Object,Boolean> lastBandOwners=new IdentityHashMap<Object,Boolean>();
-    Band lastBand=rows.get(rows.size()-1);
-    for(Object line:lastBand.lines){
-      Object owner=lineOwners.get(line);
-      if(owner!=null)lastBandOwners.put(owner,Boolean.TRUE);
-    }
-    int tableBottomText=maxY;
-    int lastBandY=lastBand.y;
-    int continuationLimit=lastBandY+Math.max(font*5,pageH/40);
-    for(Object line:lines){
-      Object owner=lineOwners.get(line);
-      if(owner==null||!lastBandOwners.containsKey(owner))continue;
-      int baseline=n(line,"baseline");
-      int x=n(line,"xBegin");
-      if(baseline<lastBandY-tolerance||baseline>continuationLimit)continue;
-      if(x<xs[0]-tolerance||x>xs[xs.length-1]+tolerance)continue;
-      tableBottomText=Math.max(tableBottomText,n(line,"yEnd"));
-    }
-    ys[ys.length-1]=Math.min(pageH,tableBottomText+font);
+    ys[ys.length-1]=Math.min(pageH,maxY+font);
     for(int i=1;i<ys.length;i++)if(ys[i]<=ys[i-1])return null;
     return new Grid(xs,ys,layer==Integer.MAX_VALUE?0:layer,false);
   }
