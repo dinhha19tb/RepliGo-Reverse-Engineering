@@ -224,7 +224,6 @@ public final class ScannedTableSupport {
   // repeated x-start anchors. No image pixels or PathColl objects are queried.
   private static Grid detectOcr(Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
     ArrayList<Object> lines=new ArrayList<Object>();
-    ArrayList<Object> lines=new ArrayList<Object>();
     for(int i=0;i<source.size();i++){
       Object block=source.elementAt(i);if(n(block,"type")!=1)continue;
       Vector objs=(Vector)field(block,"objs").get(block);
