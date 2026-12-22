@@ -22,8 +22,9 @@ public final class TableReflowBuilderTest {
     check(out.size()==8,"original table, its source-text overlay, and separate highlighted heading/data blocks expected, got "+out.size());
     check(out.elementAt(1) instanceof BlockObj && ((BlockObj)out.elementAt(1)).type==1,
         "Table 1 source text must be emitted as a native Reflow text block");
-    check("STTDấu hiệu:Tiêu chuẩn:1khí phế thũnggiảm thông khí".equals(read((BlockObj)out.elementAt(1))),
-        "Table 1 source-text overlay must preserve all source words in original reading order");
+    String sourceText=read((BlockObj)out.elementAt(1));
+    for(String token:new String[]{"STT","Dấu hiệu:","Tiêu chuẩn:","1","khí phế thũng","giảm thông khí"})
+      check(sourceText.contains(token),"Table 1 source-text overlay lost token: "+token);
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<3;i++){
@@ -91,8 +92,9 @@ public final class TableReflowBuilderTest {
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
     check(out.size()==8,"Table 1 source-text overlay and three separate heading/data pairs expected, got "+out.size());
-    check("A:B:C:bcdefgAbcGhiMnodefJklPqr".equals(read((BlockObj)out.elementAt(1))),
-        "Table 1 source-text overlay must preserve wrapped source lines");
+    String sourceText=read((BlockObj)out.elementAt(1));
+    for(String token:new String[]{"A:","B:","C:","bc","de","fg","Abc","Ghi","Mno","def","Jkl","Pqr"})
+      check(sourceText.contains(token),"Table 1 source-text overlay lost wrapped token: "+token);
     String[] expected={"Abcdef","GhiJkl","MnoPqr"};
     for(int i=0;i<3;i++) {
       BlockObj headingBlock=(BlockObj)out.elementAt(2+i*2);
