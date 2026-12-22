@@ -1,0 +1,291 @@
+package com.cerience.reader.blocker;
+
+import java.lang.reflect.*;
+import java.util.*;
+
+/**
+ * Reflow-only support for scanned tables. It creates a synthetic type-3 block
+ * from OCR TextLineObj references and leaves the original page render objects
+ * and source Blocker.blocks untouched.
+ */
+public final class ScannedTableSupport {
+  private static final String P="com.cerience.reader.blocker.";
+  private ScannedTableSupport(){}
+
+  public static Vector apply(Object owner,Vector source,Vector output,boolean rasterMode){
+    try{
+      ClassLoader cl=owner.getClass().getClassLoader();
+      Grid grid=rasterMode?detectRaster(owner,cl):detectOcr(source,cl,n(owner,"pageWidth"),n(owner,"pageHeight"));
+      if(grid==null)return output;
+      return applyGrid(source,output,grid,cl);
+    }catch(Throwable ignored){return output;}
+  }
+
+  private static Vector applyGrid(Vector source,Vector output,Grid grid,ClassLoader cl)throws Exception{
+    int rows=grid.ys.length-1,cols=grid.xs.length-1;
+    if(rows<2||cols<2)return output;
+    ArrayList<ArrayList<ArrayList<Object>>> cells=new ArrayList<ArrayList<ArrayList<Object>>>();
+    for(int r=0;r<rows;r++){
+      ArrayList<ArrayList<Object>> row=new ArrayList<ArrayList<Object>>();
+      for(int c=0;c<cols;c++)row.add(new ArrayList<Object>());
+      cells.add(row);
+    }
+    IdentityHashMap<Object,Boolean> tableLines=new IdentityHashMap<Object,Boolean>();
+    IdentityHashMap<Object,Boolean> sourceTextBlocks=new IdentityHashMap<Object,Boolean>();
+    int assigned=0,populated=0,minLayer=Integer.MAX_VALUE;
+    for(int bi=0;bi<source.size();bi++){
+      Object block=source.elementAt(bi);
+      if(n(block,"type")!=1)continue;
+      Vector objs=(Vector)field(block,"objs").get(block);
+      boolean hasTableLine=false;
+      for(int oi=0;oi<objs.size();oi++){
+        Object line=objs.elementAt(oi);
+        if(!line.getClass().getName().equals(P+"TextLineObj"))continue;
+        int row=interval(grid.ys,n(line,"baseline"));
+        int col=interval(grid.xs,(n(line,"xBegin")+n(line,"xEnd"))/2);
+        if(row<0||row>=rows||col<0||col>=cols)continue;
+        cells.get(row).get(col).add(line);
+        tableLines.put(line,Boolean.TRUE);
+        hasTableLine=true;assigned++;
+        minLayer=Math.min(minLayer,n(line,"layer"));
+      }
+      if(hasTableLine)sourceTextBlocks.put(block,Boolean.TRUE);
+    }
+    if(assigned<(grid.raster?2:6))return output;
+    for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){
+      ArrayList<Object> cell=cells.get(r).get(c);
+      if(!cell.isEmpty())populated++;
+      Collections.sort(cell,new Comparator<Object>(){
+        public int compare(Object a,Object b){
+          int y=n(a,"baseline")-n(b,"baseline");
+          return y!=0?y:n(a,"xBegin")-n(b,"xBegin");
+        }
+      });
+    }
+    if(populated<2)return output;
+
+    Class<?> bc=Class.forName(P+"BlockObj",true,cl);
+    Class<?> lc=Class.forName(P+"TextLineObj",true,cl);
+    Constructor<?> ctor=bc.getDeclaredConstructor(int.class,int.class,int.class,int.class,
+        int.class,int.class,int.class,int.class,int.class);
+    ctor.setAccessible(true);
+    Object table=ctor.newInstance(grid.xs[0],grid.ys[0],grid.xs[cols],grid.ys[rows],
+        minLayer==Integer.MAX_VALUE?grid.layer:minLayer,-1,3,0,0);
+    Method addLine=bc.getDeclaredMethod("AddTextLine",lc);addLine.setAccessible(true);
+    for(int r=0;r<rows;r++)for(int c=0;c<cols;c++)
+      for(Object line:cells.get(r).get(c))addLine.invoke(table,line);
+    // AddTextLine computes text bounds; restore the detected table rectangle so
+    // the existing BlockZoomDialog crops the complete scanned table.
+    setInt(table,"xBegin",grid.xs[0]);setInt(table,"yBegin",grid.ys[0]);
+    setInt(table,"xEnd",grid.xs[cols]);setInt(table,"yEnd",grid.ys[rows]);
+
+    Vector result=new Vector(output.size()+1);
+    boolean inserted=false,found=false;
+    for(int i=0;i<output.size();i++){
+      Object block=output.elementAt(i);
+      if(sourceTextBlocks.containsKey(block)){
+        found=true;
+        if(!inserted){result.addElement(table);inserted=true;}
+        Object residual=cloneWithoutTableLines(block,tableLines,cl);
+        if(residual!=null)result.addElement(residual);
+      }else result.addElement(block);
+    }
+    return found&&inserted?result:output;
+  }
+
+  private static Object cloneWithoutTableLines(Object source,IdentityHashMap<Object,Boolean> moved,
+      ClassLoader cl)throws Exception{
+    Class<?> bc=Class.forName(P+"BlockObj",true,cl);
+    Constructor<?> ctor=bc.getDeclaredConstructor(int.class,int.class,int.class,int.class,
+        int.class,int.class,int.class,int.class,int.class);ctor.setAccessible(true);
+    Object copy=ctor.newInstance(n(source,"xBegin"),n(source,"yBegin"),n(source,"xEnd"),
+        n(source,"yEnd"),n(source,"layer"),n(source,"backgroundColor"),n(source,"type"),
+        n(source,"direction"),n(source,"wMode"));
+    Vector objs=(Vector)field(source,"objs").get(source);
+    Method addLine=bc.getDeclaredMethod("AddTextLine",Class.forName(P+"TextLineObj",true,cl));
+    Method addObj=bc.getDeclaredMethod("AddObj",Object.class);
+    addLine.setAccessible(true);addObj.setAccessible(true);
+    int kept=0;
+    for(int i=0;i<objs.size();i++){
+      Object obj=objs.elementAt(i);
+      if(moved.containsKey(obj))continue;
+      if(obj.getClass().getName().equals(P+"TextLineObj"))addLine.invoke(copy,obj);
+      else addObj.invoke(copy,obj);
+      kept++;
+    }
+    return kept==0?null:copy;
+  }
+
+  // Direction 1: inspect the decoded full-page raster for long horizontal and
+  // vertical dark runs. Only a coherent grid with >=3 lines each way is used.
+  private static Grid detectRaster(Object owner,ClassLoader cl)throws Exception{
+    Vector imageColls=(Vector)field(owner,"imageColls").get(owner);
+    int pageW=n(owner,"pageWidth"),pageH=n(owner,"pageHeight");
+    Grid best=null;long bestArea=0;
+    for(int i=0;i<imageColls.size();i++){
+      Object coll=imageColls.elementAt(i);
+      Vector images=(Vector)field(coll,"imageObjs").get(coll);
+      for(int j=0;j<images.size();j++){
+        Object image=images.elementAt(j),enc=field(image,"encImgObj").get(image);
+        if(enc==null||n(enc,"rotationMirror")!=0)continue;
+        Object box=field(image,"userBBox").get(image);
+        int bx=n(box,"f166x"),by=n(box,"f167y"),bw=n(box,"width"),bh=n(box,"height");
+        if(bw<pageW*65/100||bh<pageH*65/100)continue;
+        Object bitmap=enc.getClass().getMethod("getBitmap").invoke(enc);
+        if(bitmap==null)continue;
+        Class<?> bt=bitmap.getClass();
+        int w=((Integer)bt.getMethod("getWidth").invoke(bitmap)).intValue();
+        int h=((Integer)bt.getMethod("getHeight").invoke(bitmap)).intValue();
+        if(w<300||h<300||w>2500||h>2500)continue;
+        Method getPixels=bt.getMethod("getPixels",int[].class,int.class,int.class,
+            int.class,int.class,int.class,int.class);
+        int[] row=new int[w],run=new int[w],runStart=new int[w],bestRun=new int[w],bestStart=new int[w];
+        ArrayList<Line> hsRaw=new ArrayList<Line>();
+        for(int y=0;y<h;y++){
+          getPixels.invoke(bitmap,row,0,w,0,y,w,1);
+          int longest=0,longStart=0,current=0,currentStart=0;
+          for(int x=0;x<w;x++){
+            if(dark(row[x])){
+              if(current==0)currentStart=x;
+              current++;
+              run[x]++;if(run[x]==1)runStart[x]=y;
+              if(run[x]>bestRun[x]){bestRun[x]=run[x];bestStart[x]=runStart[x];}
+            }else{current=0;run[x]=0;}
+            if(current>longest){longest=current;longStart=currentStart;}
+          }
+          if(longest>=w*52/100)hsRaw.add(new Line(y,longStart,longStart+longest-1));
+        }
+        ArrayList<Line> vsRaw=new ArrayList<Line>();
+        for(int x=0;x<w;x++)if(bestRun[x]>=h*18/100)
+          vsRaw.add(new Line(x,bestStart[x],bestStart[x]+bestRun[x]-1));
+        ArrayList<Line> hs=merge(hsRaw,2),vs=merge(vsRaw,2);
+        ArrayList<Line> goodH=new ArrayList<Line>(),goodV=new ArrayList<Line>();
+        for(Line line:hs){int hits=0;for(Line v:vs)
+          if(v.pos>=line.start-4&&v.pos<=line.end+4&&line.pos>=v.start-5&&line.pos<=v.end+5)hits++;
+          if(hits>=3)goodH.add(line);
+        }
+        for(Line line:vs){int hits=0;for(Line q:hs)
+          if(line.pos>=q.start-4&&line.pos<=q.end+4&&q.pos>=line.start-5&&q.pos<=line.end+5)hits++;
+          if(hits>=3)goodV.add(line);
+        }
+        if(goodH.size()<3||goodV.size()<3)continue;
+        Collections.sort(goodH,new Comparator<Line>(){public int compare(Line a,Line b){return a.pos-b.pos;}});
+        Collections.sort(goodV,new Comparator<Line>(){public int compare(Line a,Line b){return a.pos-b.pos;}});
+        int[] xs=new int[goodV.size()],ys=new int[goodH.size()];
+        for(int k=0;k<xs.length;k++)xs[k]=bx+goodV.get(k).pos*bw/w;
+        for(int k=0;k<ys.length;k++)ys[k]=by+goodH.get(k).pos*bh/h;
+        long area=(long)(xs[xs.length-1]-xs[0])*(long)(ys[ys.length-1]-ys[0]);
+        if(area>bestArea&&xs[xs.length-1]-xs[0]>pageW/5&&ys[ys.length-1]-ys[0]>pageH/10){
+          bestArea=area;best=new Grid(xs,ys,n(coll,"layer"),true);
+        }
+      }
+    }
+    return best;
+  }
+
+  // Direction 2: derive row bands from repeated OCR baselines and columns from
+  // repeated x-start anchors. No image pixels or PathColl objects are queried.
+  private static Grid detectOcr(Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
+    ArrayList<Object> lines=new ArrayList<Object>();
+    for(int i=0;i<source.size();i++){
+      Object block=source.elementAt(i);if(n(block,"type")!=1)continue;
+      Vector objs=(Vector)field(block,"objs").get(block);
+      for(int j=0;j<objs.size();j++){
+        Object line=objs.elementAt(j);
+        if(line.getClass().getName().equals(P+"TextLineObj")&&n(line,"wMode")==0)lines.add(line);
+      }
+    }
+    if(lines.size()<6)return null;
+    Collections.sort(lines,new Comparator<Object>(){public int compare(Object a,Object b){return n(a,"baseline")-n(b,"baseline");}});
+    ArrayList<Integer> fonts=new ArrayList<Integer>();
+    for(Object line:lines)if(n(line,"fontSize")>0)fonts.add(n(line,"fontSize"));
+    Collections.sort(fonts);int font=fonts.isEmpty()?12:fonts.get(fonts.size()/2);
+    int tolerance=Math.max(5,font/2);
+    ArrayList<Band> bands=new ArrayList<Band>();
+    for(Object line:lines){
+      Band target=null;
+      for(int i=bands.size()-1;i>=0;i--){Band b=bands.get(i);if(n(line,"baseline")-b.y>tolerance*2)break;
+        if(Math.abs(n(line,"baseline")-b.y)<=tolerance){target=b;break;}}
+      if(target==null)bands.add(new Band(n(line,"baseline"),line));
+      else{target.lines.add(line);target.y=(target.y*(target.lines.size()-1)+n(line,"baseline"))/target.lines.size();}
+    }
+    ArrayList<Band> rows=new ArrayList<Band>();
+    for(Band b:bands)if(anchorCount(b.lines,Math.max(24,font*2))>=2)rows.add(b);
+    if(rows.size()<3)return null;
+    int minX=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,minY=Integer.MAX_VALUE,maxY=Integer.MIN_VALUE,layer=Integer.MAX_VALUE;
+    ArrayList<Integer> anchors=new ArrayList<Integer>();
+    for(Band b:rows)for(Object line:b.lines){
+      minX=Math.min(minX,n(line,"xBegin"));maxX=Math.max(maxX,n(line,"xEnd"));
+      minY=Math.min(minY,n(line,"yBegin"));maxY=Math.max(maxY,n(line,"yEnd"));
+      layer=Math.min(layer,n(line,"layer"));addAnchor(anchors,n(line,"xBegin"),Math.max(24,font*2));
+    }
+    Collections.sort(anchors);
+    if(anchors.size()<2||anchors.size()>5||maxY-minY<Math.max(80,pageH/12))return null;
+    int[] xs=new int[anchors.size()+1],ys=new int[rows.size()+1];
+    xs[0]=Math.max(0,minX-font);
+    for(int i=1;i<anchors.size();i++)xs[i]=(anchors.get(i-1)+anchors.get(i))/2;
+    xs[xs.length-1]=Math.min(pageW,maxX+font);
+    for(int i=1;i<xs.length;i++)if(xs[i]<=xs[i-1])return null;
+    ys[0]=Math.max(0,minY-font);
+    for(int i=1;i<rows.size();i++){
+      int prevBottom=Integer.MIN_VALUE,nextTop=Integer.MAX_VALUE;
+      for(Object line:rows.get(i-1).lines)prevBottom=Math.max(prevBottom,n(line,"yEnd"));
+      for(Object line:rows.get(i).lines)nextTop=Math.min(nextTop,n(line,"yBegin"));
+      ys[i]=(prevBottom+nextTop)/2;
+    }
+    ys[ys.length-1]=Math.min(pageH,maxY+font);
+    for(int i=1;i<ys.length;i++)if(ys[i]<=ys[i-1])return null;
+    return new Grid(xs,ys,layer==Integer.MAX_VALUE?0:layer,false);
+  }
+
+  private static int anchorCount(List<Object> lines,int tolerance){
+    ArrayList<Integer> anchors=new ArrayList<Integer>();
+    for(Object line:lines)addAnchor(anchors,n(line,"xBegin"),tolerance);
+    return anchors.size();
+  }
+  private static void addAnchor(ArrayList<Integer> anchors,int x,int tolerance){
+    for(int i=0;i<anchors.size();i++)if(Math.abs(anchors.get(i)-x)<=tolerance){
+      anchors.set(i,(anchors.get(i)+x)/2);return;
+    }
+    anchors.add(x);
+  }
+  private static boolean dark(int color){
+    int gray=(((color>>16)&255)*30+((color>>8)&255)*59+(color&255)*11)/100;
+    return gray<190;
+  }
+  private static ArrayList<Line> merge(ArrayList<Line> raw,int tolerance){
+    ArrayList<Line> out=new ArrayList<Line>();if(raw.isEmpty())return out;
+    int p=raw.get(0).pos,sum=p,count=1,start=raw.get(0).start,end=raw.get(0).end;
+    for(int i=1;i<raw.size();i++){Line l=raw.get(i);
+      if(l.pos-p<=tolerance){sum+=l.pos;count++;start=Math.min(start,l.start);end=Math.max(end,l.end);}
+      else{out.add(new Line(sum/count,start,end));sum=l.pos;count=1;start=l.start;end=l.end;}
+      p=l.pos;
+    }
+    out.add(new Line(sum/count,start,end));return out;
+  }
+  private static int interval(int[] bounds,int value){
+    if(bounds==null||bounds.length<2||value<bounds[0]||value>bounds[bounds.length-1])return -1;
+    int low=1,high=bounds.length-1;
+    while(low<high){int mid=(low+high)>>>1;if(bounds[mid]>=value)high=mid;else low=mid+1;}
+    return low-1;
+  }
+  private static int n(Object o,String name){try{return field(o,name).getInt(o);}catch(Throwable e){return 0;}}
+  private static void setInt(Object o,String name,int value)throws Exception{field(o,name).setInt(o,value);}
+  private static Field field(Object o,String name)throws Exception{
+    for(Class<?> c=o.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()){
+      try{Field f=c.getDeclaredField(name);f.setAccessible(true);return f;}catch(NoSuchFieldException ignored){}
+    }
+    throw new NoSuchFieldException(name);
+  }
+  private static final class Grid{
+    final int[] xs,ys;final int layer;final boolean raster;
+    Grid(int[] x,int[] y,int l,boolean r){xs=x;ys=y;layer=l;raster=r;}
+  }
+  private static final class Line{
+    final int pos,start,end;Line(int p,int s,int e){pos=p;start=s;end=e;}
+  }
+  private static final class Band{
+    int y;final ArrayList<Object> lines=new ArrayList<Object>();
+    Band(int y,Object line){this.y=y;lines.add(line);}
+  }
+}
