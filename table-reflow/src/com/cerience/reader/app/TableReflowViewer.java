@@ -395,7 +395,7 @@ public final class TableReflowViewer {
     int leftPdf = number(field(original, "xBegin"));
     int topPdf = number(field(original, "yBegin"));
     int rightPdf = number(field(original, "xEnd"));
-    int bottomPdf = lastTextLineBottom(original, number(field(original, "yEnd")));
+    int bottomPdf = lastReflowBlockBottom(original, number(field(original, "yEnd")));
     if (rightPdf <= leftPdf || bottomPdf <= topPdf) return false;
     Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
         .newInstance(leftPdf, topPdf, rightPdf-leftPdf, bottomPdf-topPdf);
@@ -429,7 +429,7 @@ public final class TableReflowViewer {
     int x = number(field(original,"xBegin"));
     int y = number(field(original,"yBegin"));
     int right = number(field(original,"xEnd"));
-    int bottom = lastTextLineBottom(original, number(field(original,"yEnd")));
+    int bottom = lastReflowBlockBottom(original, number(field(original,"yEnd")));
     if (right <= x || bottom <= y) return false;
     Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
         .newInstance(x,y,right-x,bottom-y);
@@ -459,6 +459,30 @@ public final class TableReflowViewer {
    * Reading TextLineObj/WordObj bounds from that same original block avoids
    * adding an arbitrary crop margin that could include the paragraph below.
    */
+  /**
+   * Return the bottom of the source OCR words transformed into the current
+   * ReflowBlockObj coordinate space. The bitmap-cache crop uses PDF coordinates
+   * and must call lastTextLineBottom(); canvas/screen crops use Reflow
+   * coordinates and must apply the block's scale and translateY.
+   */
+  private static int lastReflowBlockBottom(Object reflowBlock, int fallbackBottom) {
+    if (reflowBlock == null) return fallbackBottom;
+    try {
+      int sourceBottom=lastTextLineBottom(reflowBlock,Integer.MIN_VALUE);
+      if(sourceBottom==Integer.MIN_VALUE)return fallbackBottom;
+      int numerator=number(field(reflowBlock,"scaleNumerator"));
+      int denominator=number(field(reflowBlock,"scaleDenominator"));
+      int translateY=number(field(reflowBlock,"translateY"));
+      if(numerator<=0||denominator<=0)return fallbackBottom;
+      long mapped=((long)sourceBottom*(long)numerator)/(long)denominator+(long)translateY;
+      if(mapped>Integer.MAX_VALUE)mapped=Integer.MAX_VALUE;
+      if(mapped<Integer.MIN_VALUE)mapped=Integer.MIN_VALUE;
+      return Math.max(fallbackBottom,(int)mapped);
+    } catch(Throwable ignored) {
+      return fallbackBottom;
+    }
+  }
+
   private static int lastTextLineBottom(Object sourceTable, int fallbackBottom) {
     if (sourceTable == null) return fallbackBottom;
     int bottom = fallbackBottom;
