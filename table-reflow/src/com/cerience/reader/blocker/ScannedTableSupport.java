@@ -42,7 +42,7 @@ public final class ScannedTableSupport {
         Object line=objs.elementAt(oi);
         if(!line.getClass().getName().equals(P+"TextLineObj"))continue;
         int row=interval(grid.ys,n(line,"baseline"));
-        int col=interval(grid.xs,(n(line,"xBegin")+n(line,"xEnd"))/2);
+        int col=interval(grid.xs,n(line,"xBegin"));
         if(row<0||row>=rows||col<0||col>=cols)continue;
         cells.get(row).get(col).add(line);
         tableLines.put(line,Boolean.TRUE);
