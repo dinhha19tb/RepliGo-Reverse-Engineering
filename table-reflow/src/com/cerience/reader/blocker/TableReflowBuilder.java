@@ -35,11 +35,13 @@ public final class TableReflowBuilder {
           out.addElement(b);
           Vector cells = split(b, owner.getClass().getClassLoader(), i + 1, src);
           if (cells != null) {
-            // Reflow skips native BLOCKTYPETABLE blocks. Publish the original
-            // image/vector objects through a graphics-only ReflowBlockObj.
-            // Keep the original BlockObj in the page list for existing touch
-            // and long-press handling; do not alter the Table 2 cell builder.
-            appendOriginalTableGraphic(owner, b, owner.getClass().getClassLoader());
+            // BLOCKTYPETABLE is intentionally skipped by makeReflowBlocks().
+            // Add a separate type-1 text-only copy of Table 1's source words so
+            // its original text is visible in Reflow. The original type-3 block
+            // stays untouched in owner.blocks for the existing touch/viewer
+            // path. Table 2 cells below are generated exactly as before.
+            Object originalText = copyOriginalTableText(b, owner.getClass().getClassLoader());
+            if (originalText != null) out.addElement(originalText);
             attachOriginalTableMarker(b, i + 1, owner.getClass().getClassLoader());
             for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
           }
@@ -53,37 +55,41 @@ public final class TableReflowBuilder {
   }
 
   /**
-   * Preserve Table 1's original artwork in Reflow. The native pipeline skips
-   * BLOCKTYPETABLE (type 3), so copy only its image and vector objects into a
-   * graphics-only ReflowBlockObj. Text remains exclusively in Table 2.
+   * BLOCKTYPETABLE (type 3) is skipped by Blocker.makeReflowBlocks().
+   * Clone only its TextLineObj/WordObj chain into an independent native
+   * text block (type 1). This restores Table 1 text without mutating the
+   * source table, its graphics, hit-testing block, or Table 2 cell blocks.
    */
-  private static void appendOriginalTableGraphic(Object owner,Object table,ClassLoader cl) {
+  private static Object copyOriginalTableText(Object table,ClassLoader cl) {
     try {
       Vector source=(Vector)f(table,"objs").get(table);
-      Class<?> reflowClass=Class.forName(P+"ReflowBlockObj",true,cl);
-      Object graphic=reflowClass.getConstructor(int.class,int.class).newInstance(-1,3);
-      f(graphic,"xBegin").setInt(graphic,n(table,"xBegin"));
-      f(graphic,"yBegin").setInt(graphic,n(table,"yBegin"));
-      f(graphic,"xEnd").setInt(graphic,n(table,"xEnd"));
-      f(graphic,"yEnd").setInt(graphic,n(table,"yEnd"));
-      Class<?> imageClass=Class.forName(P+"ImageColl",true,cl);
-      Class<?> pathClass=Class.forName(P+"PathColl",true,cl);
-      Method addImage=reflowClass.getMethod("AddImageColl",imageClass);
-      Method addPath=reflowClass.getMethod("AddPathColl",pathClass);
-      int count=0;
+      Class<?> blockClass=Class.forName(P+"BlockObj",true,cl);
+      Class<?> lineClass=Class.forName(P+"TextLineObj",true,cl);
+      Constructor<?> blockCtor=blockClass.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class);
+      Constructor<?> lineCtor=lineClass.getDeclaredConstructor(int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class,int.class);
+      blockCtor.setAccessible(true);
+      lineCtor.setAccessible(true);
+      Object textBlock=blockCtor.newInstance(n(table,"xBegin"),n(table,"yBegin"),n(table,"xEnd"),n(table,"yEnd"),
+          n(table,"layer"),n(table,"backgroundColor"),1,n(table,"direction"),n(table,"wMode"));
+      Method addLine=blockClass.getDeclaredMethod("AddTextLine",lineClass);
+      Method addWord=lineClass.getDeclaredMethod("AddWord",Class.forName(P+"WordObj",true,cl));
+      addLine.setAccessible(true);
+      addWord.setAccessible(true);
+      int copied=0;
       for(int i=0;i<source.size();i++) {
-        Object item=source.elementAt(i);
-        if(imageClass.isInstance(item)) {
-          addImage.invoke(graphic,item);
-          count++;
-        } else if(pathClass.isInstance(item)) {
-          addPath.invoke(graphic,item);
-          count++;
+        Object original=source.elementAt(i);
+        if(!original.getClass().getName().equals(P+"TextLineObj")) continue;
+        Object line=lineCtor.newInstance(n(original,"xBegin"),n(original,"yBegin"),n(original,"xEnd"),n(original,"yEnd"),
+            n(original,"baseline"),n(original,"layer"),n(original,"fontSize"),n(original,"direction"),n(original,"wMode"));
+        for(Object word=f(original,"firstWord").get(original);word!=null;word=f(word,"nextWord").get(word)) {
+          addWord.invoke(line,copyWord(word,cl));
+          copied++;
         }
+        if(f(line,"firstWord").get(line)!=null) addLine.invoke(textBlock,line);
       }
-      if(count>0) ((Vector)f(owner,"reflowBlocks").get(owner)).addElement(graphic);
+      return copied==0?null:textBlock;
     } catch(Throwable ignored) {
-      // Do not interrupt Table 2 generation or existing table interactions.
+      return null;
     }
   }
 
