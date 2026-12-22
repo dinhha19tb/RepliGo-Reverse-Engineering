@@ -127,6 +127,14 @@ public final class TableReflowViewer {
         int bh = ((Number)call(pageBitmap, "getHeight", new Class<?>[0])).intValue();
         if (pdfWidth > 0 && pdfHeight > 0 && bw > 0 && bh > 0) {
           int leftPdf = hit[2], topPdf = hit[3], rightPdf = hit[4], bottomPdf = hit[5];
+
+          // The source graphic's marker can end a little above the final OCR
+          // baseline. Table Viewer must include the complete text that RepliGo
+          // already stores inside the original table block, without changing
+          // the synthetic cell structure or the normal Reflow layout.
+          Object sourceTable = findOriginalTableBlock(blocks, hit[0]);
+          bottomPdf = Math.max(bottomPdf, lastTextLineBottom(sourceTable, bottomPdf));
+
           int left = (int)((long)leftPdf * bw / pdfWidth);
           int top = (int)((long)topPdf * bh / pdfHeight);
           int right = (int)(((long)rightPdf * bw + pdfWidth - 1) / pdfWidth);
@@ -442,6 +450,35 @@ public final class TableReflowViewer {
     if (crop == null) return false;
     showViewer(view,crop,cl);
     return true;
+  }
+
+  /**
+   * Return the lowest source-PDF y coordinate occupied by text lines inside
+   * the original table graphic. The table marker is based on the graphic
+   * bounds, which can be slightly shorter than the final OCR text baseline.
+   * Reading TextLineObj/WordObj bounds from that same original block avoids
+   * adding an arbitrary crop margin that could include the paragraph below.
+   */
+  private static int lastTextLineBottom(Object sourceTable, int fallbackBottom) {
+    if (sourceTable == null) return fallbackBottom;
+    int bottom = fallbackBottom;
+    try {
+      Vector objs = (Vector)field(sourceTable, "objs");
+      if (objs == null) return fallbackBottom;
+      for (int i = 0; i < objs.size(); i++) {
+        Object obj = objs.elementAt(i);
+        if (obj == null || !"com.cerience.reader.blocker.TextLineObj".equals(obj.getClass().getName()))
+          continue;
+        Object word = field(obj, "firstWord");
+        while (word != null) {
+          bottom = Math.max(bottom, number(field(word, "yEnd")));
+          word = field(word, "nextWord");
+        }
+      }
+    } catch (Throwable ignored) {
+      return fallbackBottom;
+    }
+    return bottom;
   }
 
   private static Object findOriginalTableBlock(Vector blocks,int marker) throws Exception {
