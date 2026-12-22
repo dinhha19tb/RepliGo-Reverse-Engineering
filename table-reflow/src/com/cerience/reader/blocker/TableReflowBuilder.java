@@ -19,6 +19,29 @@ public final class TableReflowBuilder {
     Integer bottom = SOURCE_TEXT_BOTTOM.get(Integer.valueOf(Math.abs(marker)));
     return bottom == null ? fallback : Math.max(fallback, bottom.intValue());
   }
+
+  /**
+   * Register a scanned/OCR table for the same source-aware Table Viewer route
+   * used by vector tables. ScannedTableSupport creates the type-3 source block
+   * outside Blocker.blocks, so it must explicitly attach the invisible marker
+   * and publish the last OCR text baseline. Without this marker,
+   * TableReflowViewer falls back to BlockZoomDialog.show(), which crops only
+   * the shorter native ReflowBlockObj rectangle.
+   *
+   * This changes viewer metadata only; it does not alter cell blocks, text
+   * order, source OCR objects, or normal Reflow layout.
+   */
+  public static void registerScannedTableCropBounds(Object table, int marker, int textBottom) {
+    if (table == null || marker <= 0) return;
+    try {
+      int id = Math.max(1, marker);
+      int bottom = Math.max(n(table, "yEnd"), textBottom);
+      SOURCE_TEXT_BOTTOM.put(Integer.valueOf(id), Integer.valueOf(bottom));
+      attachOriginalTableMarker(table, id, table.getClass().getClassLoader());
+    } catch (Throwable ignored) {
+      // Optional viewer metadata must never interrupt page Reflow.
+    }
+  }
   // The native selection engine keeps references to the original CharObj
   // instances. Reflow lays out cloned characters, so retain this association
   // and copy the resulting Reflow hit boxes back without changing PDF bounds.
