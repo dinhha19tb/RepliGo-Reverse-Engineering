@@ -14,9 +14,17 @@ public final class TableReflowBuilder {
   // viewer cannot recover the last OCR baseline by inspecting that block.
   private static final Map<Integer,Integer> SOURCE_TEXT_BOTTOM =
       Collections.synchronizedMap(new HashMap<Integer,Integer>());
+  private static final Map<Object,Integer> SCANNED_TABLE_TEXT_BOTTOM =
+      Collections.synchronizedMap(new WeakHashMap<Object,Integer>());
 
   public static int sourceTextBottom(int marker, int fallback) {
     Integer bottom = SOURCE_TEXT_BOTTOM.get(Integer.valueOf(Math.abs(marker)));
+    return bottom == null ? fallback : Math.max(fallback, bottom.intValue());
+  }
+
+  public static int sourceTextBottomForTable(Object table, int fallback) {
+    if (table == null) return fallback;
+    Integer bottom = SCANNED_TABLE_TEXT_BOTTOM.get(table);
     return bottom == null ? fallback : Math.max(fallback, bottom.intValue());
   }
 
@@ -37,6 +45,7 @@ public final class TableReflowBuilder {
       int id = Math.max(1, marker);
       int bottom = Math.max(n(table, "yEnd"), textBottom);
       SOURCE_TEXT_BOTTOM.put(Integer.valueOf(id), Integer.valueOf(bottom));
+      SCANNED_TABLE_TEXT_BOTTOM.put(table, Integer.valueOf(bottom));
       attachOriginalTableMarker(table, id, table.getClass().getClassLoader());
     } catch (Throwable ignored) {
       // Optional viewer metadata must never interrupt page Reflow.
