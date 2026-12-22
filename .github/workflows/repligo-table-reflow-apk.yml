@@ -2,6 +2,7 @@ name: Build RepliGo Table Zoom Reflow APK
 # Build trigger refresh for the mod branch
 # Re-run after Table 1 source-text overlay test update
 # Test step removed on request; build APK without running tests
+# Trigger APK packaging on mod
 
 on:
   push:
