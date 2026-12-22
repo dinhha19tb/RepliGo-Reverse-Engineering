@@ -465,15 +465,32 @@ public final class TableReflowViewer {
     try {
       Vector objs = (Vector)field(sourceTable, "objs");
       if (objs == null) return fallbackBottom;
+      int marker = 0;
       for (int i = 0; i < objs.size(); i++) {
         Object obj = objs.elementAt(i);
-        if (obj == null || !"com.cerience.reader.blocker.TextLineObj".equals(obj.getClass().getName()))
+        if (obj == null) continue;
+        if (isPathColl(obj)) {
+          int area = number(field(obj, "area"));
+          if (area < 0) marker = -area;
+          continue;
+        }
+        if (!"com.cerience.reader.blocker.TextLineObj".equals(obj.getClass().getName()))
           continue;
         Object word = field(obj, "firstWord");
         while (word != null) {
           bottom = Math.max(bottom, number(field(word, "yEnd")));
           word = field(word, "nextWord");
         }
+      }
+      // The untouched source graphic often contains only image/path objects,
+      // not OCR TextLineObjs. TableReflowBuilder records the final original-PDF
+      // word baseline while it partitions the source table into synthetic
+      // cells. Use that source-space value, never the reflow-space cell bounds.
+      if (marker > 0) {
+        Class<?> builder = Class.forName("com.cerience.reader.blocker.TableReflowBuilder", true,
+            sourceTable.getClass().getClassLoader());
+        Method sourceBottom = builder.getMethod("sourceTextBottom", int.class, int.class);
+        bottom = ((Number) sourceBottom.invoke(null, marker, bottom)).intValue();
       }
     } catch (Throwable ignored) {
       return fallbackBottom;
