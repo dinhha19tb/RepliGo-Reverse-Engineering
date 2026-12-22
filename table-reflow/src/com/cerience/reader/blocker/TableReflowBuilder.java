@@ -35,8 +35,11 @@ public final class TableReflowBuilder {
           out.addElement(b);
           Vector cells = split(b, owner.getClass().getClassLoader(), i + 1, src);
           if (cells != null) {
-            // Tag the original graphic block with the same invisible marker
-            // as its synthetic cells so long-press can crop the original table.
+            // Reflow skips native BLOCKTYPETABLE blocks. Publish the original
+            // image/vector objects through a graphics-only ReflowBlockObj.
+            // Keep the original BlockObj in the page list for existing touch
+            // and long-press handling; do not alter the Table 2 cell builder.
+            appendOriginalTableGraphic(owner, b, owner.getClass().getClassLoader());
             attachOriginalTableMarker(b, i + 1, owner.getClass().getClassLoader());
             for (int j = 0; j < cells.size(); j++) out.addElement(cells.elementAt(j));
           }
@@ -46,6 +49,41 @@ public final class TableReflowBuilder {
     } catch (Throwable e) {
       try { return (Vector) f(owner, "blocks").get(owner); }
       catch (Throwable ignored) { return new Vector(); }
+    }
+  }
+
+  /**
+   * Preserve Table 1's original artwork in Reflow. The native pipeline skips
+   * BLOCKTYPETABLE (type 3), so copy only its image and vector objects into a
+   * graphics-only ReflowBlockObj. Text remains exclusively in Table 2.
+   */
+  private static void appendOriginalTableGraphic(Object owner,Object table,ClassLoader cl) {
+    try {
+      Vector source=(Vector)f(table,"objs").get(table);
+      Class<?> reflowClass=Class.forName(P+"ReflowBlockObj",true,cl);
+      Object graphic=reflowClass.getConstructor(int.class,int.class).newInstance(-1,3);
+      f(graphic,"xBegin").setInt(graphic,n(table,"xBegin"));
+      f(graphic,"yBegin").setInt(graphic,n(table,"yBegin"));
+      f(graphic,"xEnd").setInt(graphic,n(table,"xEnd"));
+      f(graphic,"yEnd").setInt(graphic,n(table,"yEnd"));
+      Class<?> imageClass=Class.forName(P+"ImageColl",true,cl);
+      Class<?> pathClass=Class.forName(P+"PathColl",true,cl);
+      Method addImage=reflowClass.getMethod("AddImageColl",imageClass);
+      Method addPath=reflowClass.getMethod("AddPathColl",pathClass);
+      int count=0;
+      for(int i=0;i<source.size();i++) {
+        Object item=source.elementAt(i);
+        if(imageClass.isInstance(item)) {
+          addImage.invoke(graphic,item);
+          count++;
+        } else if(pathClass.isInstance(item)) {
+          addPath.invoke(graphic,item);
+          count++;
+        }
+      }
+      if(count>0) ((Vector)f(owner,"reflowBlocks").get(owner)).addElement(graphic);
+    } catch(Throwable ignored) {
+      // Do not interrupt Table 2 generation or existing table interactions.
     }
   }
 
