@@ -395,7 +395,7 @@ public final class TableReflowViewer {
     int leftPdf = number(field(original, "xBegin"));
     int topPdf = number(field(original, "yBegin"));
     int rightPdf = number(field(original, "xEnd"));
-    int bottomPdf = number(field(original, "yEnd"));
+    int bottomPdf = lastTextLineBottom(original, number(field(original, "yEnd")));
     if (rightPdf <= leftPdf || bottomPdf <= topPdf) return false;
     Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
         .newInstance(leftPdf, topPdf, rightPdf-leftPdf, bottomPdf-topPdf);
@@ -429,7 +429,7 @@ public final class TableReflowViewer {
     int x = number(field(original,"xBegin"));
     int y = number(field(original,"yBegin"));
     int right = number(field(original,"xEnd"));
-    int bottom = number(field(original,"yEnd"));
+    int bottom = lastTextLineBottom(original, number(field(original,"yEnd")));
     if (right <= x || bottom <= y) return false;
     Object blockRect = rectClass.getConstructor(int.class,int.class,int.class,int.class)
         .newInstance(x,y,right-x,bottom-y);
