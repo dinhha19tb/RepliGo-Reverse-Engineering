@@ -1,4 +1,5 @@
 name: Build RepliGo Table Zoom Reflow APK
+# Build trigger refresh for the mod branch
 
 on:
   push:
