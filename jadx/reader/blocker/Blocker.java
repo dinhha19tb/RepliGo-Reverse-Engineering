@@ -2348,53 +2348,6 @@ public class Blocker {
                 }
             }
         }
-        // OCR-only fallback for scanned tables whose borders are pixels, not
-        // PDF PathObj operators. This branch infers rows/columns from TextLineObj
-        // coordinates and deliberately does not inspect ImageObj or PathColl.
-        findOcrTables();
-    }
-
-    private void findOcrTables() {
-        TableScanGrid grid=OcrTableDetector.detect(this.firstTextLine,this.pageWidth,this.pageHeight);
-        if(grid==null || grid.xs.length<3 || grid.ys.length<4)return;
-        int x0=grid.xs[0],x1=grid.xs[grid.xs.length-1];
-        int y0=grid.ys[0],y1=grid.ys[grid.ys.length-1];
-        if(x1<=x0 || y1<=y0)return;
-        for(int i=0;i<this.blocks.size();i++){
-            BlockObj existing=this.blocks.elementAt(i);
-            if(existing.type==3 && existing.xBegin<=x0+10 && existing.xEnd>=x1-10 &&
-                    existing.yBegin<=y0+10 && existing.yEnd>=y1-10)return;
-        }
-        BlockObj table=new BlockObj(x0,y0,x1,y1,grid.layer,-1,3,0,0);
-        int assigned=0,populated=0;
-        for(int row=0;row<grid.ys.length-1;row++){
-            for(int col=0;col<grid.xs.length-1;col++){
-                Vector<TextLineObj> cell=new Vector<TextLineObj>();
-                for(TextLineObj line=this.firstTextLine;line!=null;line=line.nextTextLine){
-                    if(line.bInBlock)continue;
-                    int cx=(line.xBegin+line.xEnd)/2;
-                    if(line.baseline>=grid.ys[row]-6 && line.baseline<=grid.ys[row+1]+6 &&
-                            cx>=grid.xs[col]-6 && cx<=grid.xs[col+1]+6)cell.addElement(line);
-                }
-                for(int i=1;i<cell.size();i++){
-                    TextLineObj value=cell.elementAt(i);int j=i-1;
-                    while(j>=0 && cell.elementAt(j).baseline>value.baseline){cell.setElementAt(cell.elementAt(j),j+1);j--;}
-                    cell.setElementAt(value,j+1);
-                }
-                if(cell.size()>0)populated++;
-                for(int i=0;i<cell.size();i++){
-                    TextLineObj line=cell.elementAt(i);
-                    if(line.bInBlock)continue;
-                    if(line.aboveTextLine!=null){line.aboveTextLine.belowTextLine=null;line.aboveTextLine=null;}
-                    if(line.belowTextLine!=null){line.belowTextLine.aboveTextLine=null;line.belowTextLine=null;}
-                    table.AddObj(line);line.bInBlock=true;assigned++;
-                }
-            }
-        }
-        // Conservative acceptance: require multiple cells and enough OCR lines;
-        // otherwise restore paragraph handling for every candidate line.
-        if(assigned>=6 && populated>=6)addBlock(table);
-        else for(int i=0;i<table.objs.size();i++)((TextLineObj)table.objs.elementAt(i)).bInBlock=false;
     }
 
     public Vector<PageRect> makeSearchRects(String searchStr, boolean caseSensitive, boolean wordOnly, boolean readMode) {
