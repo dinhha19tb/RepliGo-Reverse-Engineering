@@ -19,12 +19,16 @@ public final class TableReflowBuilderTest {
     Vector out=TableReflowBuilder.prepare(owner);
     String[] headings={"STT:","Dấu hiệu:","Tiêu chuẩn:"};
     String[] values={"1","khí phế thũng","giảm thông khí"};
-    check(out.size()==7,"original table and separate highlighted heading/data blocks expected, got "+out.size());
+    check(out.size()==8,"original table, its source-text overlay, and separate highlighted heading/data blocks expected, got "+out.size());
+    check(out.elementAt(1) instanceof BlockObj && ((BlockObj)out.elementAt(1)).type==1,
+        "Table 1 source text must be emitted as a native Reflow text block");
+    check("STTDấu hiệu:Tiêu chuẩn:1khí phế thũnggiảm thông khí".equals(read((BlockObj)out.elementAt(1))),
+        "Table 1 source-text overlay must preserve all source words in original reading order");
     check(out.elementAt(0)==table,"original table must remain first and unchanged");
     int previousTop=Integer.MIN_VALUE;
     for(int i=0;i<3;i++){
-      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
-      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      BlockObj headingBlock=(BlockObj)out.elementAt(2+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(3+i*2);
       check(headingBlock.type==1 && dataBlock.type==1,"heading and data must be text blocks");
       check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,
           "heading must have its own visible highlight background");
@@ -64,12 +68,12 @@ public final class TableReflowBuilderTest {
       java.lang.reflect.Field boundsField=TableReflowBuilder.class.getDeclaredField("SOURCE_BOUNDS");
       boundsField.setAccessible(true);
       java.util.Map bounds=(java.util.Map)boundsField.get(null);
-      int[] markerBounds=(int[])bounds.get(out.elementAt(1));
+      int[] markerBounds=(int[])bounds.get(out.elementAt(2));
       check(markerBounds!=null && markerBounds.length>=7,"table marker metadata missing");
       check(markerBounds[4]==1,"first reflow cell must start the outer rectangle at its top edge");
       check(markerBounds[5]==0,"first reflow cell must leave the outer rectangle open at the bottom");
       check(markerBounds[6]==-1,"source marker was not retained for long-press hit testing");
-      int[] lastCellBounds=(int[])bounds.get(out.elementAt(6));
+      int[] lastCellBounds=(int[])bounds.get(out.elementAt(7));
       check(lastCellBounds!=null && lastCellBounds[5]==1,
           "last reflow cell must close the outer rectangle at its bottom edge");
       check(lastCellBounds[4]==0,"only the first cell may draw the outer top edge");
@@ -86,11 +90,13 @@ public final class TableReflowBuilderTest {
     table.AddObj(line(250,new String[]{"def","Jkl","Pqr"}));
     owner.blocks.addElement(table);
     Vector out=TableReflowBuilder.prepare(owner);
-    check(out.size()==7,"three separate heading/data pairs expected, got "+out.size());
+    check(out.size()==8,"Table 1 source-text overlay and three separate heading/data pairs expected, got "+out.size());
+    check("A:B:C:bcdefgAbcGhiMnodefJklPqr".equals(read((BlockObj)out.elementAt(1))),
+        "Table 1 source-text overlay must preserve wrapped source lines");
     String[] expected={"Abcdef","GhiJkl","MnoPqr"};
     for(int i=0;i<3;i++) {
-      BlockObj headingBlock=(BlockObj)out.elementAt(1+i*2);
-      BlockObj dataBlock=(BlockObj)out.elementAt(2+i*2);
+      BlockObj headingBlock=(BlockObj)out.elementAt(2+i*2);
+      BlockObj dataBlock=(BlockObj)out.elementAt(3+i*2);
       check(headingBlock.backgroundColor==TableReflowBuilder.HEADER_BACKGROUND_COLOR,"wrapped heading must retain highlight background");
       check(headingBlock.objs.size()==2 && dataBlock.objs.size()==2,
           "each original visual baseline must remain a separate TextLineObj inside the same Reflow block");
