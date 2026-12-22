@@ -42,6 +42,9 @@ public final class TableReflowBuilder {
           }
         } else out.addElement(b);
       }
+      // Scanned-table experiment: only this branch's detector is enabled.
+      // Existing vector-table handling and Table 2 construction above remain unchanged.
+      out = ScannedTableSupport.apply(owner, src, out, false);
       return out;
     } catch (Throwable e) {
       try { return (Vector) f(owner, "blocks").get(owner); }
