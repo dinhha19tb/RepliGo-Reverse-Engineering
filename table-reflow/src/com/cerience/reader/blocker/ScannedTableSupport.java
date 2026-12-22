@@ -122,7 +122,9 @@ public final class ScannedTableSupport {
     // bottom of a short OCR continuation line as viewer metadata only; do not
     // move the line or alter normal Reflow's table/cell structure.
     int cropBottom=computeViewerTextBottom(source,grid,cells,tableLines);
-    int marker=source.size()+1;
+    // Use a per-object marker rather than source.size()+1: different pages can
+    // have the same number of BlockObjs and share one static crop registry.
+    int marker=(System.identityHashCode(table)&0x3fffffff)+1;
     TableReflowBuilder.registerScannedTableCropBounds(table,marker,cropBottom);
 
     Vector result=new Vector(output.size()+1);
