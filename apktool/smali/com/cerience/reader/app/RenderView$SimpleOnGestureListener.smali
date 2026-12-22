@@ -2179,7 +2179,7 @@
 
     move-result v12
 
-    div-int/lit8 v9, v12, 0x8
+    div-int/lit8 v9, v12, 0x3
 
     .line 5478
     .local v9, "tapWH":I
