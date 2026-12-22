@@ -9,6 +9,16 @@ public final class TableReflowBuilder {
   static final int HEADER_BACKGROUND_COLOR = 0xffe6e6e6;
   private static final Map<Object,int[]> SOURCE_BOUNDS =
       Collections.synchronizedMap(new WeakHashMap<Object,int[]>());
+  // Lowest original-PDF text coordinate for each scanned/vector table marker.
+  // The original graphic block may contain no TextLineObj instances, so the
+  // viewer cannot recover the last OCR baseline by inspecting that block.
+  private static final Map<Integer,Integer> SOURCE_TEXT_BOTTOM =
+      Collections.synchronizedMap(new HashMap<Integer,Integer>());
+
+  public static int sourceTextBottom(int marker, int fallback) {
+    Integer bottom = SOURCE_TEXT_BOTTOM.get(Integer.valueOf(Math.abs(marker)));
+    return bottom == null ? fallback : Math.max(fallback, bottom.intValue());
+  }
   // The native selection engine keeps references to the original CharObj
   // instances. Reflow lays out cloned characters, so retain this association
   // and copy the resulting Reflow hit boxes back without changing PDF bounds.
@@ -58,6 +68,7 @@ public final class TableReflowBuilder {
     List<Integer> vx = new ArrayList<Integer>(), hy = new ArrayList<Integer>();
     List<Wall> walls = new ArrayList<Wall>();
     int wordsTotal = 0, charsTotal = 0;
+    int sourceTextBottom = n(table, "yEnd");
 
     for (int i = 0; i < objects.size(); i++) {
       Object o = objects.elementAt(i);
@@ -65,6 +76,7 @@ public final class TableReflowBuilder {
       if (name.equals(P + "TextLineObj")) {
         lines.add(o);
         for (Object w = f(o, "firstWord").get(o); w != null; w = f(w, "nextWord").get(w)) {
+          sourceTextBottom = Math.max(sourceTextBottom, n(w, "yEnd"));
           wordsTotal++;
           for (Object c = f(w, "firstChar").get(w); c != null; c = f(c, "nextChar").get(c)) charsTotal++;
         }
@@ -111,6 +123,7 @@ public final class TableReflowBuilder {
     }
     // Never emit a partial table: fall back to RepliGo's original block if a glyph is unassigned.
     if (wordsPlaced==0 || wordsPlaced!=wordsTotal || charsPlaced!=charsTotal) return null;
+    SOURCE_TEXT_BOTTOM.put(Integer.valueOf(Math.max(1, tableMarker)), Integer.valueOf(sourceTextBottom));
 
     Class<?> bc=Class.forName(P+"BlockObj",true,cl), lc=Class.forName(P+"TextLineObj",true,cl);
     Class<?> wc=Class.forName(P+"WordObj",true,cl);
