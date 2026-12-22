@@ -116,6 +116,15 @@ public final class ScannedTableSupport {
     setInt(table,"xBegin",grid.xs[0]);setInt(table,"yBegin",grid.ys[0]);
     setInt(table,"xEnd",grid.xs[cols]);setInt(table,"yEnd",grid.ys[rows]);
 
+    // Table Viewer uses a negative-area PathColl marker to select its
+    // source-aware crop path. This OCR-scanned table is synthetic (not present
+    // in Blocker.blocks), so attach the marker explicitly. Also keep the
+    // bottom of a short OCR continuation line as viewer metadata only; do not
+    // move the line or alter normal Reflow's table/cell structure.
+    int cropBottom=computeViewerTextBottom(source,grid,cells,tableLines);
+    int marker=source.size()+1;
+    TableReflowBuilder.registerScannedTableCropBounds(table,marker,cropBottom);
+
     Vector result=new Vector(output.size()+1);
     boolean inserted=false,found=false;
     for(int i=0;i<output.size();i++){
@@ -128,6 +137,84 @@ public final class ScannedTableSupport {
       }else result.addElement(block);
     }
     return found&&inserted?result:output;
+  }
+
+  /**
+   * Finds the last visible OCR word belonging to the final table cell for
+   * Table Viewer cropping. The ordinary Reflow content is not changed.
+   *
+   * OCR sometimes stores the last wrapped line as a separate TextLineObj and
+   * even as a separate source BlockObj. Such a line can be visible in normal
+   * Reflow while lying just below the geometric grid inferred from the
+   * multi-column baselines. Match it to a populated final-row column by its
+   * x-start and close baseline; reject unrelated paragraph headings farther
+   * below or in another column.
+   */
+  private static int computeViewerTextBottom(Vector source,Grid grid,
+      ArrayList<ArrayList<ArrayList<Object>>> cells,
+      IdentityHashMap<Object,Boolean> tableLines) {
+    int rows=grid.ys.length-1,cols=grid.xs.length-1;
+    int bottom=grid.ys[rows],lastBaseline=Integer.MIN_VALUE,medianFont=12;
+    ArrayList<Integer> fonts=new ArrayList<Integer>();
+    ArrayList<ArrayList<Integer>> lastRowAnchors=new ArrayList<ArrayList<Integer>>();
+    for(int c=0;c<cols;c++)lastRowAnchors.add(new ArrayList<Integer>());
+
+    // Collect original-PDF word bounds and stable column starts from the last
+    // detected row. The grid/cell mapping itself is deliberately untouched.
+    for(int c=0;c<cols;c++){
+      ArrayList<Object> cell=cells.get(rows-1).get(c);
+      for(Object line:cell){
+        int baseline=n(line,"baseline");
+        lastBaseline=Math.max(lastBaseline,baseline);
+        lastRowAnchors.get(c).add(Integer.valueOf(n(line,"xBegin")));
+        if(n(line,"fontSize")>0)fonts.add(Integer.valueOf(n(line,"fontSize")));
+        bottom=Math.max(bottom,lineBottom(line));
+      }
+    }
+    if(lastBaseline==Integer.MIN_VALUE)return bottom;
+    Collections.sort(fonts);
+    if(!fonts.isEmpty())medianFont=fonts.get(fonts.size()/2).intValue();
+    int baselineWindow=Math.max(32,medianFont*4);
+    int xTolerance=Math.max(18,medianFont*2);
+
+    // A continuation must start in a column populated in the last table row
+    // and align with that cell's own OCR x-start, not just somewhere inside
+    // the full table rectangle. This avoids absorbing the next section title.
+    for(int bi=0;bi<source.size();bi++){
+      Object block=source.elementAt(bi);
+      if(n(block,"type")!=1)continue;
+      Vector objs;
+      try{objs=(Vector)field(block,"objs").get(block);}catch(Throwable ignored){continue;}
+      for(int oi=0;oi<objs.size();oi++){
+        Object line=objs.elementAt(oi);
+        if(line==null||!line.getClass().getName().equals(P+"TextLineObj")
+            ||tableLines.containsKey(line)||n(line,"wMode")!=0)continue;
+        int baseline=n(line,"baseline");
+        if(baseline<=lastBaseline||baseline-lastBaseline>baselineWindow)continue;
+        int col=interval(grid.xs,n(line,"xBegin"));
+        if(col<0||col>=cols||lastRowAnchors.get(col).isEmpty())continue;
+        boolean aligned=false;
+        int x=n(line,"xBegin");
+        for(Integer anchor:lastRowAnchors.get(col)){
+          if(Math.abs(x-anchor.intValue())<=xTolerance){aligned=true;break;}
+        }
+        if(!aligned)continue;
+        bottom=Math.max(bottom,lineBottom(line));
+      }
+    }
+    return bottom;
+  }
+
+  private static int lineBottom(Object line) {
+    int bottom=n(line,"yEnd");
+    try{
+      Object word=field(line,"firstWord").get(line);
+      while(word!=null){
+        bottom=Math.max(bottom,n(word,"yEnd"));
+        word=field(word,"nextWord").get(word);
+      }
+    }catch(Throwable ignored){}
+    return bottom;
   }
 
   private static Object cloneWithoutTableLines(Object source,IdentityHashMap<Object,Boolean> moved,
