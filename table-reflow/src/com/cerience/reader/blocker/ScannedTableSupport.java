@@ -187,12 +187,16 @@ public final class ScannedTableSupport {
   // repeated x-start anchors. No image pixels or PathColl objects are queried.
   private static Grid detectOcr(Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
     ArrayList<Object> lines=new ArrayList<Object>();
+    IdentityHashMap<Object,Object> lineOwners=new IdentityHashMap<Object,Object>();
     for(int i=0;i<source.size();i++){
       Object block=source.elementAt(i);if(n(block,"type")!=1)continue;
       Vector objs=(Vector)field(block,"objs").get(block);
       for(int j=0;j<objs.size();j++){
         Object line=objs.elementAt(j);
-        if(line.getClass().getName().equals(P+"TextLineObj")&&n(line,"wMode")==0)lines.add(line);
+        if(line.getClass().getName().equals(P+"TextLineObj")&&n(line,"wMode")==0){
+          lines.add(line);
+          lineOwners.put(line,block);
+        }
       }
     }
     if(lines.size()<6)return null;
@@ -233,7 +237,33 @@ public final class ScannedTableSupport {
       for(Object line:rows.get(i).lines)nextTop=Math.min(nextTop,n(line,"yBegin"));
       ys[i]=(prevBottom+nextTop)/2;
     }
-    ys[ys.length-1]=Math.min(pageH,maxY+font);
+    // The last OCR baseline containing multiple column anchors is not
+    // necessarily the last visual line in the table. A narrow final cell can
+    // wrap its last words onto a baseline that has only one x-anchor (for
+    // example, the trailing phrase "dưới của phổi"). Keep such continuation
+    // lines when they belong to a source text block already represented in
+    // the last detected table band. This extends only the bottom edge; it does
+    // not change the detected row/column structure or the synthetic type-3
+    // Table 1 object.
+    IdentityHashMap<Object,Boolean> lastBandOwners=new IdentityHashMap<Object,Boolean>();
+    Band lastBand=rows.get(rows.size()-1);
+    for(Object line:lastBand.lines){
+      Object owner=lineOwners.get(line);
+      if(owner!=null)lastBandOwners.put(owner,Boolean.TRUE);
+    }
+    int tableBottomText=maxY;
+    int lastBandY=lastBand.y;
+    int continuationLimit=lastBandY+Math.max(font*5,pageH/40);
+    for(Object line:lines){
+      Object owner=lineOwners.get(line);
+      if(owner==null||!lastBandOwners.containsKey(owner))continue;
+      int baseline=n(line,"baseline");
+      int x=n(line,"xBegin");
+      if(baseline<lastBandY-tolerance||baseline>continuationLimit)continue;
+      if(x<xs[0]-tolerance||x>xs[xs.length-1]+tolerance)continue;
+      tableBottomText=Math.max(tableBottomText,n(line,"yEnd"));
+    }
+    ys[ys.length-1]=Math.min(pageH,tableBottomText+font);
     for(int i=1;i<ys.length;i++)if(ys[i]<=ys[i-1])return null;
     return new Grid(xs,ys,layer==Integer.MAX_VALUE?0:layer,false);
   }
