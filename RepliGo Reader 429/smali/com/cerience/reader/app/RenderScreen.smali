@@ -793,6 +793,10 @@
     goto/16 :goto_0
 
     .line 210
+    :sswitch_2f
+    invoke-static {p0}, Lcom/cerience/reader/app/TableImageRotationDialog;->show(Landroid/content/Context;)V
+    goto/16 :goto_0
+
     :sswitch_20
     iget-object v10, p0, Lcom/cerience/reader/app/RenderScreen;->rv:Lcom/cerience/reader/app/RenderView;
 
@@ -1194,6 +1198,7 @@
         0x7f0700a4 -> :sswitch_25
         0x7f0700a5 -> :sswitch_26
         0x7f0700a6 -> :sswitch_27
+        0x7f0700a8 -> :sswitch_2f
     .end sparse-switch
 .end method
 
