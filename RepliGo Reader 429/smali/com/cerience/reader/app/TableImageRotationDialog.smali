@@ -2,7 +2,7 @@
 .super Ljava/lang/Object;
 
 .method public static show(Landroid/content/Context;)V
-    .locals 6
+    .locals 8
     new-instance v0, Landroid/app/AlertDialog$Builder;
     invoke-direct {v0, p0}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
     const-string v1, "repligo_table_image_rotation"
@@ -38,5 +38,18 @@
     invoke-direct {v4, p0}, Lcom/cerience/reader/app/TableImageRotationDialog$1;-><init>(Landroid/content/Context;)V
     invoke-virtual {v0, v3, v2, v4}, Landroid/app/AlertDialog$Builder;->setSingleChoiceItems([Ljava/lang/CharSequence;ILandroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;
     invoke-virtual {v0}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
+    move-result-object v1
+    invoke-virtual {v1}, Landroid/app/AlertDialog;->getWindow()Landroid/view/Window;
+    move-result-object v2
+    invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;
+    move-result-object v3
+    invoke-virtual {v3}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+    move-result-object v3
+    iget v3, v3, Landroid/util/DisplayMetrics;->density:F
+    const/high16 v4, 0x43340000
+    mul-float/2addr v4, v3
+    float-to-int v4, v4
+    const/4 v5, -0x2
+    invoke-virtual {v2, v4, v5}, Landroid/view/Window;->setLayout(II)V
     return-void
 .end method
