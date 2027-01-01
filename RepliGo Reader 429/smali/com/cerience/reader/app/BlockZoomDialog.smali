@@ -219,10 +219,10 @@
     const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setLoadWithOverviewMode(Z)V
 
-    new-instance v8, Landroid/app/Dialog;
-    invoke-direct {v8, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
+    new-instance v14, Landroid/app/Dialog;
+    invoke-direct {v14, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
     new-instance v4, Lcom/cerience/reader/app/BlockZoomDialog$2;
-    invoke-direct {v4, v8}, Lcom/cerience/reader/app/BlockZoomDialog$2;-><init>(Landroid/app/Dialog;)V
+    invoke-direct {v4, v14}, Lcom/cerience/reader/app/BlockZoomDialog$2;-><init>(Landroid/app/Dialog;)V
     const-string v5, "RepliGo"
     invoke-virtual {v7, v4, v5}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
     const-string v8, "https://repligo.local/"
@@ -232,10 +232,10 @@
     const/4 v12, 0x0
     invoke-virtual/range {v7 .. v12}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     const/4 v4, 0x1
-    invoke-virtual {v8, v4}, Landroid/app/Dialog;->requestWindowFeature(I)Z
+    invoke-virtual {v14, v4}, Landroid/app/Dialog;->requestWindowFeature(I)Z
     const/4 v4, 0x1
-    invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCancelable(Z)V
-    invoke-virtual {v8, v4}, Landroid/app/Dialog;->setCanceledOnTouchOutside(Z)V
+    invoke-virtual {v14, v4}, Landroid/app/Dialog;->setCancelable(Z)V
+    invoke-virtual {v14, v4}, Landroid/app/Dialog;->setCanceledOnTouchOutside(Z)V
 
     new-instance v9, Landroid/widget/LinearLayout;
     invoke-direct {v9, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
@@ -249,9 +249,9 @@
     invoke-direct {v12, v4, v5, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
     invoke-virtual {v9, v7, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
-    invoke-virtual {v8, v9}, Landroid/app/Dialog;->setContentView(Landroid/view/View;)V
-    invoke-virtual {v8}, Landroid/app/Dialog;->show()V
-    invoke-virtual {v8}, Landroid/app/Dialog;->getWindow()Landroid/view/Window;
+    invoke-virtual {v14, v9}, Landroid/app/Dialog;->setContentView(Landroid/view/View;)V
+    invoke-virtual {v14}, Landroid/app/Dialog;->show()V
+    invoke-virtual {v14}, Landroid/app/Dialog;->getWindow()Landroid/view/Window;
     move-result-object v9
     if-eqz v9, :done
     const/4 v4, -0x1
