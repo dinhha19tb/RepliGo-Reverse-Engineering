@@ -8,6 +8,8 @@
     return-void
 .end method
 .method public getRotation()I
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
     .locals 3
     iget-object v0, p0, Lcom/cerience/reader/app/BlockZoomDialog$3;->context:Landroid/content/Context;
     const-string v1, "repligo_table_image_rotation"
@@ -21,6 +23,8 @@
     return v0
 .end method
 .method public saveRotation(I)V
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
     .locals 3
     iget-object v0, p0, Lcom/cerience/reader/app/BlockZoomDialog$3;->context:Landroid/content/Context;
     const-string v1, "repligo_table_image_rotation"
