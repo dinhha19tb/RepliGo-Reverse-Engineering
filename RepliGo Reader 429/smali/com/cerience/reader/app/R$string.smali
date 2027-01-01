@@ -591,6 +591,8 @@
 
 .field public static final cer_xfa_os_version:I = 0x7f040131
 
+.field public static final cer_menu_table_image_rotate:I = 0x7f040132
+
 .field public static final common_google_play_services_enable_button:I = 0x7f040011
 
 .field public static final common_google_play_services_enable_text:I = 0x7f040010
