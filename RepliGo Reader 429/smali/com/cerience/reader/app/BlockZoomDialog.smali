@@ -191,12 +191,12 @@
     move-result-object v3
     if-eqz v3, :done
 
-    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;color:#fff;overflow:auto}body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}#bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;padding:5px;background:#333}button{font-size:14px;padding:6px 9px}label{font-size:12px}#stage{width:100%;height:calc(100vh - 46px);display:flex;align-items:center;justify-content:center;overflow:auto}img{object-fit:contain;transform-origin:center center}</style></head><body><div id=\"bar\"><button onclick=\"rot(0)\">0°</button><button onclick=\"rot(90)\">90°</button><button onclick=\"rot(180)\">180°</button><button onclick=\"rot(270)\">270°</button><label><input id=\"def\" type=\"checkbox\" onchange=\"saveDefault()\">Default</label></div><div id=\"stage\"><img id=\"pic\" src=\"data:image/png;base64,"
+    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=8, user-scalable=yes\"><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;color:#fff}body{display:flex;flex-direction:column}#bar{height:48px;min-height:48px;width:100%;display:flex;align-items:center;gap:3px;padding:3px 5px;background:#292929;white-space:nowrap;overflow:hidden}#title{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis}button{height:34px;min-width:34px;padding:4px 5px;font-size:12px;margin:0}label{font-size:11px;display:flex;align-items:center;gap:2px}#stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}img{object-fit:contain;transform-origin:center center}</style></head><body><div id=\"bar\"><span id=\"title\">Table / Image</span><button onclick=\"rot(0)\">0°</button><button onclick=\"rot(90)\">90°</button><button onclick=\"rot(180)\">180°</button><button onclick=\"rot(270)\">270°</button><label><input id=\"def\" type=\"checkbox\" onchange=\"saveDefault()\">Default</label><button onclick=\"RepliGo.close()\">X</button></div><div id=\"stage\"><img id=\"pic\" src=\"data:image/png;base64,
     new-instance v5, Ljava/lang/StringBuilder;
     invoke-direct {v5, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
     invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
-    const-string v4, "\" /></div><script>var pic=document.getElementById('pic');function rot(d){var stage=document.getElementById('stage');if(d%180===0){pic.style.width='100vw';pic.style.height='calc(100vh - 46px)'}else{pic.style.width='auto';pic.style.height=Math.max(1,stage.clientHeight)+'px'}pic.style.transform='rotate('+d+'deg)';pic.dataset.deg=d;if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',String(d))}catch(e){}}}function saveDefault(){if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',pic.dataset.deg||'0')}catch(e){}}}try{var d=parseInt(localStorage.getItem('repligo_media_rotation')||'0',10);if([0,90,180,270].indexOf(d)<0)d=0;rot(d)}catch(e){rot(0)}</script></body></html>"
+    const-string v4, "\" /></div><script>var pic=document.getElementById('pic');function fit(d){var s=document.getElementById('stage'),w=pic.naturalWidth,h=pic.naturalHeight;if(!w||!h)return;var scale=d%180===0?Math.min(s.clientWidth/w,s.clientHeight/h):Math.min(s.clientWidth/h,s.clientHeight/w);pic.style.width=(w*scale)+'px';pic.style.height=(h*scale)+'px'}function rot(d){fit(d);pic.style.transform='rotate('+d+'deg)';pic.dataset.deg=d;if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',String(d))}catch(e){}}}function saveDefault(){if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',pic.dataset.deg||'0')}catch(e){}}}pic.onload=function(){rot(parseInt(localStorage.getItem('repligo_media_rotation')||'0',10)||0)};window.onresize=function(){rot(parseInt(pic.dataset.deg||'0',10))};</script></body></html>"
     invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
     invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -219,15 +219,18 @@
     const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setLoadWithOverviewMode(Z)V
 
+    new-instance v8, Landroid/app/Dialog;
+    invoke-direct {v8, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
+    new-instance v4, Lcom/cerience/reader/app/BlockZoomDialog$2;
+    invoke-direct {v4, v8}, Lcom/cerience/reader/app/BlockZoomDialog$2;-><init>(Landroid/app/Dialog;)V
+    const-string v5, "RepliGo"
+    invoke-virtual {v7, v4, v5}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
     const-string v8, "https://repligo.local/"
     move-object v9, v6
     const-string v10, "text/html"
     const-string v11, "UTF-8"
     const/4 v12, 0x0
     invoke-virtual/range {v7 .. v12}, Landroid/webkit/WebView;->loadDataWithBaseURL(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-
-    new-instance v8, Landroid/app/Dialog;
-    invoke-direct {v8, p0}, Landroid/app/Dialog;-><init>(Landroid/content/Context;)V
     const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/app/Dialog;->requestWindowFeature(I)Z
     const/4 v4, 0x1
@@ -238,56 +241,6 @@
     invoke-direct {v9, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
     const/4 v4, 0x1
     invoke-virtual {v9, v4}, Landroid/widget/LinearLayout;->setOrientation(I)V
-
-    new-instance v10, Landroid/widget/LinearLayout;
-    invoke-direct {v10, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
-    const/4 v4, 0x0
-    invoke-virtual {v10, v4}, Landroid/widget/LinearLayout;->setOrientation(I)V
-    const v4, -0xddddde
-    invoke-virtual {v10, v4}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
-
-    new-instance v11, Landroid/widget/TextView;
-    invoke-direct {v11, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V
-    const/4 v4, 0x3
-    if-ne v13, v4, :image_title
-    const-string v4, "Table viewer"
-    goto :set_label
-:image_title
-    const-string v4, "Image viewer"
-:set_label
-    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
-    const/high16 v4, 0x41800000
-    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setTextSize(F)V
-    const v4, -0x1
-    invoke-virtual {v11, v4}, Landroid/widget/TextView;->setTextColor(I)V
-    const/16 v4, 0x10
-    invoke-virtual {v11, v4, v4, v4, v4}, Landroid/widget/TextView;->setPadding(IIII)V
-    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
-    const/4 v4, 0x0
-    const/4 v5, -0x2
-    const/high16 v6, 0x3f800000
-    invoke-direct {v12, v4, v5, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
-    invoke-virtual {v10, v11, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
-
-    new-instance v11, Landroid/widget/Button;
-    invoke-direct {v11, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
-    const-string v4, "X"
-    invoke-virtual {v11, v4}, Landroid/widget/Button;->setText(Ljava/lang/CharSequence;)V
-    const/high16 v4, 0x41a00000
-    invoke-virtual {v11, v4}, Landroid/widget/Button;->setTextSize(F)V
-    new-instance v12, Lcom/cerience/reader/app/BlockZoomDialog$1;
-    invoke-direct {v12, v8}, Lcom/cerience/reader/app/BlockZoomDialog$1;-><init>(Landroid/app/Dialog;)V
-    invoke-virtual {v11, v12}, Landroid/widget/Button;->setOnClickListener(Landroid/view/View$OnClickListener;)V
-    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
-    const/4 v4, -0x2
-    invoke-direct {v12, v4, v4}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-    invoke-virtual {v10, v11, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
-
-    new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
-    const/4 v4, -0x1
-    const/4 v5, -0x2
-    invoke-direct {v12, v4, v5}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-    invoke-virtual {v9, v10, v12}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
     new-instance v12, Landroid/widget/LinearLayout$LayoutParams;
     const/4 v4, -0x1
