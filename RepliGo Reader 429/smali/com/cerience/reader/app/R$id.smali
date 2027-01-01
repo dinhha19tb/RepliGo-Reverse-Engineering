@@ -210,6 +210,7 @@
 .field public static final cer_menu_view_list:I = 0x7f070075
 
 .field public static final cer_menu_web_search:I = 0x7f0700a6
+.field public static final cer_menu_table_image_rotate:I = 0x7f0700a8
 .field public static final cer_btn_reflow_table_zoom:I = 0x7f0700a7
 
 .field public static final cer_menu_zoom:I = 0x7f070086
