@@ -84,12 +84,17 @@ public final class TableReflowBuilder {
       // Keep the invisible source marker so long-press still opens the original
       // table crop through TableReflowViewer.
       if (TABLE_ZOOM_ONLY) {
-        for (int i = 0; i < src.size(); i++) {
-          Object sourceBlock = src.elementAt(i);
+        for (int i = 0; i < src.size(); i++) out.addElement(src.elementAt(i));
+        // Detect OCR/scanned borderless tables before returning. The detector
+        // can synthesize the original-layout Table 1 block from OCR geometry
+        // and picture bounds, but this mode intentionally skips split() so no
+        // synthetic Table 2 cell blocks are generated.
+        out = ScannedTableSupport.apply(owner, src, out, false);
+        for (int i = 0; i < out.size(); i++) {
+          Object sourceBlock = out.elementAt(i);
           if (n(sourceBlock, "type") == 3) {
             attachOriginalTableMarker(sourceBlock, i + 1, owner.getClass().getClassLoader());
           }
-          out.addElement(sourceBlock);
         }
         return out;
       }

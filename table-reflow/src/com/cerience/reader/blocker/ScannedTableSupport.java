@@ -15,7 +15,7 @@ public final class ScannedTableSupport {
   public static Vector apply(Object owner,Vector source,Vector output,boolean rasterMode){
     try{
       ClassLoader cl=owner.getClass().getClassLoader();
-      Grid grid=rasterMode?detectRaster(owner,cl):detectOcr(source,cl,n(owner,"pageWidth"),n(owner,"pageHeight"));
+      Grid grid=rasterMode?detectRaster(owner,cl):detectOcr(owner,source,cl,n(owner,"pageWidth"),n(owner,"pageHeight"));
       if(grid==null)return output;
       return applyGrid(source,output,grid,cl);
     }catch(Throwable ignored){return output;}
@@ -311,7 +311,7 @@ public final class ScannedTableSupport {
 
   // Direction 2: derive row bands from repeated OCR baselines and columns from
   // repeated x-start anchors. No image pixels or PathColl objects are queried.
-  private static Grid detectOcr(Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
+  private static Grid detectOcr(Object owner,Vector source,ClassLoader cl,int pageW,int pageH)throws Exception{
     ArrayList<Object> lines=new ArrayList<Object>();
     for(int i=0;i<source.size();i++){
       Object block=source.elementAt(i);if(n(block,"type")!=1)continue;
@@ -345,12 +345,41 @@ public final class ScannedTableSupport {
       minY=Math.min(minY,n(line,"yBegin"));maxY=Math.max(maxY,n(line,"yEnd"));
       layer=Math.min(layer,n(line,"layer"));addAnchor(anchors,n(line,"xBegin"),Math.max(24,font*2));
     }
+    // Borderless tables may have a picture-only column. OCR anchors alone
+    // then stop at the last text column and incorrectly shrink the table.
+    // Include only medium-sized images whose vertical range overlaps the
+    // multi-column OCR region; ignore full-page scans/background images.
+    int textMinY=minY,textMaxY=maxY;
+    int imageRight=maxX,imageLeft=Integer.MAX_VALUE;
+    try{
+      Vector imageColls=(Vector)field(owner,"imageColls").get(owner);
+      for(int ci=0;ci<imageColls.size();ci++){
+        Object coll=imageColls.elementAt(ci);
+        Vector images=(Vector)field(coll,"imageObjs").get(coll);
+        for(int ii=0;ii<images.size();ii++){
+          Object image=images.elementAt(ii);
+          Object box=field(image,"userBBox").get(image);
+          int ix=n(box,"f166x"),iy=n(box,"f167y"),iw=n(box,"width"),ih=n(box,"height");
+          if(iw<font*4||ih<font*4||iw>pageW*55/100||ih>pageH*55/100)continue;
+          if(iy+ih<textMinY-font*3||iy>textMaxY+font*3)continue;
+          // A picture-only column must extend the text region to the right;
+          // unrelated illustrations embedded between paragraphs are ignored.
+          if(ix<maxX-font*3)continue;
+          imageLeft=Math.min(imageLeft,ix);
+          imageRight=Math.max(imageRight,ix+iw);
+          minY=Math.min(minY,iy);
+          maxY=Math.max(maxY,iy+ih);
+          layer=Math.min(layer,n(coll,"layer"));
+        }
+      }
+    }catch(Throwable ignored){}
+    if(imageLeft!=Integer.MAX_VALUE)addAnchor(anchors,imageLeft,Math.max(24,font*2));
     Collections.sort(anchors);
-    if(anchors.size()<2||anchors.size()>5||maxY-minY<Math.max(80,pageH/12))return null;
+    if(anchors.size()<2||anchors.size()>5||textMaxY-textMinY<Math.max(80,pageH/12))return null;
     int[] xs=new int[anchors.size()+1],ys=new int[rows.size()+1];
     xs[0]=Math.max(0,minX-font);
     for(int i=1;i<anchors.size();i++)xs[i]=(anchors.get(i-1)+anchors.get(i))/2;
-    xs[xs.length-1]=Math.min(pageW,maxX+font);
+    xs[xs.length-1]=Math.min(pageW,Math.max(maxX+font,imageRight));
     for(int i=1;i<xs.length;i++)if(xs[i]<=xs[i-1])return null;
     ys[0]=Math.max(0,minY-font);
     for(int i=1;i<rows.size();i++){
