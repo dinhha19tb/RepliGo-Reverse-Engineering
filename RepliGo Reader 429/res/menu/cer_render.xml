@@ -43,5 +43,6 @@
             <item android:id="@id/cer_menu_rotate_180" android:title="@string/cer_menu_rotate_180" />
         </menu>
     </item>
+    <item android:id="@id/cer_menu_table_image_rotate" android:title="@string/cer_menu_table_image_rotate" android:showAsAction="never" />
     <item android:icon="@drawable/cer_ic_menu_settings" android:id="@id/cer_menu_settings" android:title="@string/cer_menu_settings" android:showAsAction="never" />
 </menu>
