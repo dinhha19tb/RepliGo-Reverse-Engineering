@@ -31,7 +31,7 @@
 
     const/4 v4, 0x0
     if-ne v2, v4, :label_0_plain
-    const-string v5, "🟢 0°"
+    const-string v5, "0°"
     goto :label_0_set
 :label_0_plain
     const-string v5, "0°"
@@ -40,7 +40,7 @@
 
     const/4 v4, 0x1
     if-ne v2, v4, :label_90_plain
-    const-string v5, "🟢 90°"
+    const-string v5, "90°"
     goto :label_90_set
 :label_90_plain
     const-string v5, "90°"
@@ -49,7 +49,7 @@
 
     const/4 v4, 0x2
     if-ne v2, v4, :label_180_plain
-    const-string v5, "🟢 180°"
+    const-string v5, "180°"
     goto :label_180_set
 :label_180_plain
     const-string v5, "180°"
@@ -58,7 +58,7 @@
 
     const/4 v4, 0x3
     if-ne v2, v4, :label_270_plain
-    const-string v5, "🟢 270°"
+    const-string v5, "270°"
     goto :label_270_set
 :label_270_plain
     const-string v5, "270°"
@@ -80,7 +80,7 @@
     move-result-object v3
     iget v3, v3, Landroid/util/DisplayMetrics;->density:F
 
-    const/high16 v4, 0x43340000
+    const/high16 v4, 0x43700000
     mul-float/2addr v4, v3
     float-to-int v4, v4
     const/4 v5, -0x2
