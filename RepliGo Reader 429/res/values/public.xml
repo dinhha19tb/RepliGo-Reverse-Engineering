@@ -725,4 +725,5 @@
     <public type="menu" name="cer_text_box_sel_actions" id="0x7f0a0008" />
     <public type="menu" name="cer_text_sel_actions_page_mode" id="0x7f0a0009" />
     <public type="menu" name="cer_text_sel_actions_read_mode" id="0x7f0a000a" />
+    <public type="id" name="cer_btn_reflow_table_zoom" id="0x7f0700a7" />
 </resources>

@@ -59,6 +59,13 @@
 
     if-eqz v6, :cond_1
 
+    invoke-static {}, Lcom/cerience/reader/blocker/TableReflowBuilder;->isTableZoomOnly()Z
+    move-result v7
+    if-eqz v7, :reflow_text_selected
+    const v6, 0x7f0700a7
+    goto :goto_0
+
+    :reflow_text_selected
     const v6, 0x7f070067
 
     :goto_0

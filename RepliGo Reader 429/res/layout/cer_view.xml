@@ -5,6 +5,7 @@
     <RadioGroup android:orientation="vertical" android:id="@id/cer_display" android:layout_width="wrap_content" android:layout_height="wrap_content">
         <RadioButton android:textColor="@color/cer_text_popup" android:id="@id/cer_btn_original_pages" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cer_menu_original_pages" />
         <RadioButton android:textColor="@color/cer_text_popup" android:id="@id/cer_btn_reflowed_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cer_menu_reflowed_text" />
+        <RadioButton android:textColor="@color/cer_text_popup" android:id="@id/cer_btn_reflow_table_zoom" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cer_menu_reflow_table_zoom" />
     </RadioGroup>
     <View android:background="@color/cer_bar_separator" android:layout_width="match_parent" android:layout_height="1.0dp" />
     <TextView android:textColor="@color/cer_text_popup" android:paddingTop="6.0dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/cer_misc_theme" android:textAllCaps="true" />

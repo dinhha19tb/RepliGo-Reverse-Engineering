@@ -61,12 +61,39 @@ public final class TableReflowBuilder {
       Collections.synchronizedMap(new WeakHashMap<Object,Object>());
   private static final Map<Object,Map<Integer,Integer>> TABLE_BOTTOMS =
       Collections.synchronizedMap(new WeakHashMap<Object,Map<Integer,Integer>>());
+  private static volatile boolean TABLE_ZOOM_ONLY = false;
+
+  /** Selects the Reflow variant that keeps only the original zoomable table. */
+  public static void setTableZoomOnly(boolean enabled) {
+    TABLE_ZOOM_ONLY = enabled;
+  }
+
+  public static boolean isTableZoomOnly() {
+    return TABLE_ZOOM_ONLY;
+  }
+
   private TableReflowBuilder() {}
 
   public static Vector prepare(Object owner) {
     try {
       Vector src = (Vector) f(owner, "blocks").get(owner);
       Vector out = new Vector(src.size() + 8);
+
+      // Table Zoom Reflow: preserve every original source block (including
+      // Table 1) and deliberately do not create synthetic Table 2 cell blocks.
+      // Keep the invisible source marker so long-press still opens the original
+      // table crop through TableReflowViewer.
+      if (TABLE_ZOOM_ONLY) {
+        for (int i = 0; i < src.size(); i++) {
+          Object sourceBlock = src.elementAt(i);
+          if (n(sourceBlock, "type") == 3) {
+            attachOriginalTableMarker(sourceBlock, i + 1, owner.getClass().getClassLoader());
+          }
+          out.addElement(sourceBlock);
+        }
+        return out;
+      }
+
       for (int i = 0; i < src.size(); i++) {
         Object b = src.elementAt(i);
         if (n(b, "type") == 3) {

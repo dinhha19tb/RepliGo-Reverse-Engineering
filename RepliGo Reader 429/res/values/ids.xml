@@ -167,4 +167,5 @@
     <id name="cer_menu_share_text" />
     <id name="cer_menu_lookup" />
     <id name="cer_menu_web_search" />
+    <id name="cer_btn_reflow_table_zoom" />
 </resources>

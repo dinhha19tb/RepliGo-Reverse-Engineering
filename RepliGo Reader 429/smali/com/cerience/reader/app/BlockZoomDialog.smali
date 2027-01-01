@@ -191,12 +191,12 @@
     move-result-object v3
     if-eqz v3, :done
 
-    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;overflow:auto}body{display:flex;align-items:center;justify-content:center}img{width:100%;height:auto;object-fit:contain}</style></head><body><img src=\"data:image/png;base64,"
+    const-string v4, "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=8.0, user-scalable=yes\"><style>html,body{margin:0;width:100%;height:100%;background:#111;color:#fff;overflow:auto}body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}#bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;padding:5px;background:#333}button{font-size:14px;padding:6px 9px}label{font-size:12px}#stage{width:100%;height:calc(100vh - 46px);display:flex;align-items:center;justify-content:center;overflow:auto}img{object-fit:contain;transform-origin:center center}</style></head><body><div id=\"bar\"><button onclick=\"rot(0)\">0°</button><button onclick=\"rot(90)\">90°</button><button onclick=\"rot(180)\">180°</button><button onclick=\"rot(270)\">270°</button><label><input id=\"def\" type=\"checkbox\" onchange=\"saveDefault()\">Default</label></div><div id=\"stage\"><img id=\"pic\" src=\"data:image/png;base64,"
     new-instance v5, Ljava/lang/StringBuilder;
     invoke-direct {v5, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
     invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
-    const-string v4, "\" /></body></html>"
+    const-string v4, "\" /></div><script>var pic=document.getElementById('pic');function rot(d){pic.style.width=(d%180===0?'100vw':'calc(100vh - 46px)');pic.style.height=(d%180===0?'calc(100vh - 46px)':'100vw');pic.style.transform='rotate('+d+'deg)';pic.dataset.deg=d;if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',String(d))}catch(e){}}}function saveDefault(){if(document.getElementById('def').checked){try{localStorage.setItem('repligo_media_rotation',pic.dataset.deg||'0')}catch(e){}}}try{var d=parseInt(localStorage.getItem('repligo_media_rotation')||'0',10);if([0,90,180,270].indexOf(d)<0)d=0;rot(d)}catch(e){rot(0)}</script></body></html>"
     invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
     invoke-virtual {v5}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -209,6 +209,8 @@
     invoke-virtual {v7}, Landroid/webkit/WebView;->getSettings()Landroid/webkit/WebSettings;
     move-result-object v8
     const/4 v4, 0x1
+    invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setJavaScriptEnabled(Z)V
+    invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setDomStorageEnabled(Z)V
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setSupportZoom(Z)V
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setBuiltInZoomControls(Z)V
     const/4 v4, 0x0
@@ -217,7 +219,7 @@
     const/4 v4, 0x1
     invoke-virtual {v8, v4}, Landroid/webkit/WebSettings;->setLoadWithOverviewMode(Z)V
 
-    const/4 v8, 0x0
+    const-string v8, "https://repligo.local/"
     move-object v9, v6
     const-string v10, "text/html"
     const-string v11, "UTF-8"
