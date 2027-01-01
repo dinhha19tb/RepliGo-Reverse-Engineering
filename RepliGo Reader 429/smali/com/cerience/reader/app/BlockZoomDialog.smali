@@ -203,7 +203,7 @@
 :appendTitle
     invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
-    const-string v4, "</span><button onclick=\"rot(0)\">0°</button><button onclick=\"rot(90)\">90°</button><button onclick=\"rot(180)\">180°</button><button onclick=\"rot(270)\">270°</button><label><input id=\"def\" type=\"checkbox\" onchange=\"saveDefault()\">Default</label><button onclick=\"changeZoom(0.8)\">−</button><button onclick=\"changeZoom(1.25)\">X</button></div><div id=\"stage\"><div id=\"frame\"><img id=\"pic\" src=\"data:image/png;base64,"
+    const-string v4, "</span><button onclick=\"rot(0)\">0°</button><button onclick=\"rot(90)\">90°</button><button onclick=\"rot(180)\">180°</button><button onclick=\"rot(270)\">270°</button><label><input id=\"def\" type=\"checkbox\" onchange=\"saveDefault()\">Default</label><button onclick=\"changeZoom(0.8)\">−</button><button onclick=\"changeZoom(1.25)\">+</button><button onclick=\"RepliGo.close()\">X</button></div><div id=\"stage\"><div id=\"frame\"><img id=\"pic\" src=\"data:image/png;base64,"
     invoke-virtual {v5, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
     move-result-object v5
     invoke-virtual {v5, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
