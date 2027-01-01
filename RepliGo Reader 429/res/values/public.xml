@@ -726,4 +726,6 @@
     <public type="menu" name="cer_text_sel_actions_page_mode" id="0x7f0a0009" />
     <public type="menu" name="cer_text_sel_actions_read_mode" id="0x7f0a000a" />
     <public type="id" name="cer_btn_reflow_table_zoom" id="0x7f0700a7" />
+    <public type="id" name="cer_menu_table_image_rotate" id="0x7f0700a8" />
+    <public type="string" name="cer_menu_table_image_rotate" id="0x7f040132" />
 </resources>
