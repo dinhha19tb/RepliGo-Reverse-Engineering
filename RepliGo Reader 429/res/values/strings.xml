@@ -347,4 +347,5 @@ will be displayed here."</string>
     <string name="cer_wait_page_load">Please wait for the current page to finish loading.</string>
     <string name="cer_xfa_os_version">Filling this PDF/XFA form requires Android version 2.2 or higher.</string>
     <string name="cer_menu_reflow_table_zoom">Reflow table zoom</string>
+    <string name="cer_menu_table_image_rotate">Table/Image Rotate</string>
 </resources>
